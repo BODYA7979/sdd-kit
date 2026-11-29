@@ -107,7 +107,7 @@ The criteria in [`spec-lite.md`](artifacts/api/.ai/specs/spec-HIRE-5-candidate-p
 | MNC-1 | `/api/v1/auth/me` unchanged |
 | MNC-2 | Public endpoints unchanged |
 
-> **About the file set.** For an M spec with a UI, `write-spec` normally adds `manual-test.md`. In `ship-feature`, the TestPlan phase fills it in. `/execute-task` has no TestPlan phase, and this journey is a single screen, so the spec keeps its one manual check inside task 4 as step 4.4. The AC-6 Traceability row points to that step.
+> **About the file set: a shortcut.** For an M spec with a UI, `write-spec` normally adds `manual-test.md`. In `ship-feature`, the TestPlan phase fills it in. `/execute-task` has no TestPlan phase, and this journey is a single screen, so the spec keeps its one manual check inside task 4 as sub-item 4.4, and the AC-6 Traceability row points to that sub-item. That departs from the kit's rule: a `Verified by` cell holds a test (`path` or `path::title`), `manual-test.md#step-N` or a named check, and `spec-lint` warns that `tasks.md step 4.4 (manual check)` matches none of them ([specification-system.md, "Spec lint"](../../reference/specification-system.md#spec-lint), Verified by grammar). Follow the rule in your own specs: give the check a `### Step 1:` in `manual-test.md` and cite `manual-test.md#step-1`.
 
 ## 2. Approve only
 
@@ -311,16 +311,19 @@ It is 17:50. The API half is green and the web half has not started. Alex leaves
 {
   "spec_id": "spec-HIRE-5-candidate-profiles",
   "spec_folder": "spec-HIRE-5-candidate-profiles",
-  "spec_path": ".ai/specs/spec-HIRE-5-candidate-profiles",
   "current_task": 3,
   "total_tasks": 4,
   "completed_tasks": [1, 2],
   "last_updated": "2026-10-23T15:52:00Z",
-  "resume_hint": "Tasks 1-2 done in api/ (profile API green). Next: task 3 in web/ - types/api/profiles.ts, lib/api/profiles.ts, saveProfileAction"
+  "resume_hint": "Tasks 1-2 done in api/ (profile API green). Next: task 3 in web/ - types/api/profiles.ts, lib/api/profiles.ts, saveProfileAction",
+  "repos": [
+    { "path": ".", "key": "laravel", "role": "backend", "specialist": "laravel-backend-dev" },
+    { "path": "../web", "key": "nextjs", "role": "frontend", "specialist": "nextjs-frontend-dev" }
+  ]
 }
 ```
 
-(The artifact also lists the two verification reports and an empty `failures` array.) The `resume_hint` names the next repo. In a split workspace, that is the one thing a fresh session cannot guess from `tasks.md` alone.
+(The artifact also lists the two verification reports and an empty `failures` array.) `repos` records each repo's stack key, role and specialist, so `--continue` reuses them instead of resolving the stacks again. The `resume_hint` names the next repo. In a split workspace, that is the one thing a fresh session cannot guess from `tasks.md` alone.
 
 > **F3: where the state lives.** The state file and the verification reports are written relative to the session's working directory, so they land in `api/.ai/session/` and `api/.ai/verification/`, inside the repo that owns the spec. Alex can commit them with the spec or keep them local, and a teammate can resume from the same files. The `web/` gate results for tasks 3 and 4 are recorded in the same `api/.ai/verification/` folder, because the session started there. Starting at the workspace root would put them in the untracked root `.ai/` instead, and `/execute-task` would not find the spec at all (F2). See [docs/multi-repo.md](../../reference/multi-repo.md#configuration-traps).
 
@@ -416,12 +419,12 @@ export default async function ProfilePage() {
 
 The form ([`components/profile-form.tsx`](artifacts/web/components/profile-form.tsx)) keeps the values returned by the action in its state. React 19 resets an uncontrolled form after the action runs, and the inputs reset to those saved values instead of going blank.
 
-Before execute-task closes the spec, Alex runs the one manual row himself, step 4.4 in `tasks.md`. Signed in as `candidate@hireboard.test`, the empty form and the note appear. He saves "Backend developer" with skills "PHP, Laravel" and 4 years, sees "Profile saved", reloads and finds the values pre-filled. Then he enters skills "PHP, php" and gets an error under Skills, with nothing saved. Signed in as `employer@acme.test`, `/profile` sends him away. The Done-when block counts a manual step only once someone has run it.
+Before execute-task closes the spec, Alex runs the one manual row himself, the check in task 4.4 of `tasks.md`. Signed in as `candidate@hireboard.test`, the empty form and the note appear. He saves "Backend developer" with skills "PHP, Laravel" and 4 years, sees "Profile saved", reloads and finds the values pre-filled. Then he enters skills "PHP, php" and gets an error under Skills, with nothing saved. Signed in as `employer@acme.test`, `/profile` sends him away. The Done-when block counts a manual step only once someone has run it.
 
 ```text
 (simulated)
 No remaining tasks.
-Traceability: 8/8 rows verified (7 by tests, AC-6 by tasks.md step 4.4)
+Traceability: 8/8 rows backed (7 by tests, AC-6 by the manual check in task 4.4)
 Gates: api green, web green
 spec-lite.md status: in-progress -> done
 ALL TASKS COMPLETE
@@ -440,10 +443,10 @@ ALL TASKS COMPLETE
 
 ## 6. Where things stand: /progress
 
-`/progress` reads `./.ai/specs/*/tasks.md`, so it also depends on the working directory. The root has no specs, and until HIRE-7 (chapter 08) every spec lives in `api/`. Alex runs it there:
+`/progress` reads `.ai/specs/*/tasks.md` and `.ai/session/` from the working directory. In a polyrepo workspace it reads each repo's specs and session state and labels every line with its repo, so Alex runs it from the workspace root:
 
 ```bash
-cd ~/work/hireboard/api && claude
+cd ~/work/hireboard && claude
 ```
 
 ```
@@ -452,19 +455,19 @@ cd ~/work/hireboard/api && claude
 
 ```text
 (simulated)
-Progress Dashboard  (api/.ai/specs)
+Progress  (api/.ai/specs; web/.ai/specs has no specs yet)
 
 Active Specs: 0       Total Tasks: 17       Completed: 17 (100%)
 
-ID                               Name                           Progress           Status
-spec-HIRE-3-accounts-and-roles   Accounts and roles             ██████████ 6/6     done
-spec-HIRE-4-company-reviews      Company reviews with moderation ██████████ 7/7    done
-spec-HIRE-5-candidate-profiles   Candidate profiles             ██████████ 4/4     done
+Repo  ID                               Name                           Progress           Status
+api   spec-HIRE-3-accounts-and-roles   Accounts and roles             ██████████ 6/6     done
+api   spec-HIRE-4-company-reviews      Company reviews with moderation ██████████ 7/7    done
+api   spec-HIRE-5-candidate-profiles   Candidate profiles             ██████████ 4/4     done
 
-Next: no open spec tasks. Unmerged branches: feature/HIRE-5-candidate-profiles
+Next: no open spec tasks. Unmerged branches: feature/HIRE-5-candidate-profiles (api, web)
 ```
 
-Once `web/.ai/specs/` has specs (chapter 08), run `/progress` in `web/` as well. `/progress --spec=HIRE-5 --detailed` shows per-task files and tests.
+Once `web/.ai/specs/` has specs (chapter 08), the same command lists them with a `web` label. `/progress --spec=HIRE-5` shows one spec in detail. For the visual version, `/spec-board api/.ai/specs web/.ai/specs` puts every spec in both repos on one board, with HIRE-5's session state while it is in progress.
 
 A spec is `done` when the `tasks.md` Done-when block holds: every task is checked, every Traceability row has a passing test or a manual step that was run, and the gates are green. `execute-task` checks exactly that before it flips `status`.
 

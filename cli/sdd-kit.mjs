@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -18,8 +19,28 @@ const SPEC_BOARD_CANDIDATES = [
   path.join(ROOT, 'plugins', 'sdd-kit', 'skills', 'spec-board', 'scripts', 'spec-board.mjs'),
 ];
 const INSTALLER = path.join(ROOT, 'install.sh');
-// A source checkout keeps the guide in docs/guide/; the dist tree serves it from docs/.
-const GUIDE_DIRS = [path.join(ROOT, 'docs', 'guide'), path.join(ROOT, 'docs')];
+// The built site: docs/ in the dist tree, site/.vitepress/dist in a source
+// checkout. Without either, guide opens the published site (PAGES_URL).
+const GUIDE_DIRS = [
+  path.join(ROOT, 'docs'),
+  path.join(ROOT, 'site', '.vitepress', 'dist'),
+];
+const CHECKOUT_SITE = path.join(ROOT, 'site', 'package.json');
+const SITE_BASE = '/sdd-kit/';
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
 
 const USAGE = `SDD Kit launcher (${readVersion()})
 
@@ -38,8 +59,10 @@ Commands:
                  Examples:
                    ${NPX} install --project --dry-run
                    ${NPX} install --project --stack=laravel,nextjs
-  guide [board]  Open the interactive guide (or the worked example's spec
-                 board) in your browser and print its path. Example:
+  guide [board]  Serve the docs site on a local port and open its home (or
+                 the worked example's spec board) in your browser, or open
+                 the published site when no built site is present.
+                 Example:
                    ${NPX} guide
   help           Show this help.
 
@@ -133,10 +156,57 @@ function openInBrowser(file) {
   }
 }
 
-function runGuide(args) {
+/**
+ * Serves a static directory on 127.0.0.1 under SITE_BASE (and at the root), so
+ * the site's absolute links work the same as on Pages.
+ * @param {string} dir Directory with the built site.
+ * @returns {Promise<http.Server>} Listening server (random free port).
+ */
+function serveStatic(dir) {
+  const server = http.createServer((req, res) => {
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    } catch {
+      res.writeHead(400).end('Bad request');
+      return;
+    }
+    if (pathname.includes('\0')) {
+      res.writeHead(400).end('Bad request');
+      return;
+    }
+    if (pathname.startsWith(SITE_BASE)) pathname = `/${pathname.slice(SITE_BASE.length)}`;
+    let file = path.join(dir, pathname);
+    if (file !== dir && !file.startsWith(dir + path.sep)) {
+      res.writeHead(403).end('Forbidden');
+      return;
+    }
+    try {
+      if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    } catch {
+      if (!path.extname(file)) file += '.html';
+    }
+    fs.readFile(file, (err, body) => {
+      if (err) {
+        res.writeHead(404, { 'content-type': MIME['.txt'] }).end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+        'x-content-type-options': 'nosniff',
+      }).end(body);
+    });
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+async function runGuide(args) {
   const [target, ...rest] = args;
   if (target === '-h' || target === '--help') {
-    process.stdout.write(`Usage: ${NPX} guide [board]\nOpens the guide (docs/guide/index.html, then docs/index.html, then the Pages site), or with "board" the worked example's spec board.\n`);
+    process.stdout.write(`Usage: ${NPX} guide [board]\nServes the docs site on a local port and opens its home page (or the Pages site when the site is not present), or with "board" the worked example's spec board.\n`);
     return 0;
   }
   if (rest.length || (target !== undefined && target !== 'board')) {
@@ -144,11 +214,28 @@ function runGuide(args) {
     return 2;
   }
   const page = target === 'board' ? 'example-board.html' : 'index.html';
-  const local = GUIDE_DIRS.map((dir) => path.join(dir, page)).find((candidate) => fs.existsSync(candidate));
-  const file = local || (target === 'board' ? `${PAGES_URL}example-board.html` : PAGES_URL);
-  process.stdout.write(`${file}\n`);
-  openInBrowser(file);
-  return 0;
+  const dir = GUIDE_DIRS.find((candidate) => fs.existsSync(path.join(candidate, page)));
+  if (!dir) {
+    const url = target === 'board' ? `${PAGES_URL}example-board.html` : PAGES_URL;
+    process.stdout.write(`${url}\n`);
+    if (fs.existsSync(CHECKOUT_SITE)) {
+      process.stderr.write('No built docs site in this checkout, so the published site opens. To serve this checkout: (cd site && npm ci && npm run build)\n');
+    }
+    openInBrowser(url);
+    return 0;
+  }
+  const server = await serveStatic(dir);
+  const url = `http://127.0.0.1:${server.address().port}${SITE_BASE}${target === 'board' ? page : ''}`;
+  process.stdout.write(`${url}\nServing ${dir}. Press Ctrl-C to stop.\n`);
+  openInBrowser(url);
+  return new Promise((resolve) => {
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.once(signal, () => {
+        server.close();
+        resolve(0);
+      });
+    }
+  });
 }
 
 export async function main(argv = process.argv.slice(2)) {

@@ -18,8 +18,9 @@ HIRE-3 is the first ticket that takes the full **feature** pipeline, and the pip
 You will run each step once. The commands and arguments shown are the real ones. Agent output is
 abridged and marked *simulated*, because your run will word things differently.
 
-> In plugin mode the entry point is namespaced: type `/sdd-kit:sdd` wherever this chapter shows `/sdd`
-> (see [INSTALLATION.md](../../reference/installation.md)).
+> Skill names are bare in both install modes, so type `/sdd` as shown. `Workflow()` calls use the
+> plugin-mode name `sdd-kit:ship-feature`; a file-copy install registers the bare `ship-feature`
+> (chapter 01, F5; [INSTALLATION.md, "Namespacing"](../../reference/installation.md#namespacing)).
 
 ## Before you start
 
@@ -118,13 +119,15 @@ Skill("write-spec", "--ticket=HIRE-3 Accounts and roles. Candidates and employer
 ```
 Type: feature · Size: M — schema change on users (role column) plus four new API endpoints and
 three web pages; 5 tasks. Not L: no new business rules (BR-01..BR-04 are already recorded and
-validated in api/docs/context/business-rules.md), and an api + web feature is the template's own
-M shape. Files: spec-lite.md, tasks.md, manual-test.md (there is a UI journey); no decisions.md,
+validated in api/docs/context/business-rules.md), 5 tasks, and the template's own M example
+lists two stacks. Files: spec-lite.md, tasks.md, manual-test.md (there is a UI journey); no decisions.md,
 the three small decisions fit in spec-lite.md.
 ```
 
-Two repos alone don't make a spec L (kit friction **F6**). The `L` row in the size table is about
-cross-cutting work and *new* business rules. HIRE-3 only cites rules Maya has already validated.
+The `L` row of the size table lists multi-repo among its signals, next to cross-cutting work, 8+
+tasks and *new* business rules (kit friction **F6**). Read literally, every api + web feature here
+would be L. write-spec states the size with a one-line reason and you can override it. HIRE-3
+cites only rules Maya has already validated and has five tasks, so Alex keeps M.
 
 **Investigate.** The skill searches before it asks. *Simulated summary:*
 
@@ -297,8 +300,9 @@ Next:   /sdd spec-HIRE-3-accounts-and-roles   (approve → ship-feature)
 ```
 
 The `manual-test.md` that `write-spec` drafts is planned from the spec. ship-feature's TestPlan phase
-rewrites it later from the code that actually shipped and fills the manual rows of the Traceability
-table, so treat the draft as a placeholder.
+later updates it in place from the code that actually shipped, keeping any step a person already
+ticked, and its Close phase fills the manual rows of the Traceability table, so treat the draft as a
+placeholder.
 
 ## Step 5 — Approval (Step 4b)
 
@@ -354,7 +358,7 @@ Before any `Workflow` call, `/sdd` shows the exact call and waits for a yes:
 
 ```js
 Workflow({
-  name: "ship-feature",
+  name: "sdd-kit:ship-feature",
   args: {
     spec: "api/.ai/specs/spec-HIRE-3-accounts-and-roles",
     ticket: "HIRE-3",
@@ -371,7 +375,8 @@ Route:     feature (confirmed)
 Ticket:    HIRE-3
 Spec:      api/.ai/specs/spec-HIRE-3-accounts-and-roles/ (approved by Maya Chen, 2026-10-21T08:55:00Z)
 Launched:  ship-feature — runs in the background; watch with /workflows
-Done when: gates green, converge finds no gaps, review APPROVED, acceptance re-walks the ticket's scenario
+Done when: SHIP — gates green, converge finds no gaps, no critical or major review finding,
+           securityReview.ran, acceptance re-walks the ticket's scenario
 ```
 
 **Why `spec` is a path here (kit friction F2).** The SKILL.md example passes a bare folder name, which
@@ -383,31 +388,38 @@ where the session started. [Chapter 03](03-decision-spa-auth-adr.md) started ins
 `"."` and `"../web"`.
 
 The arguments are documented in
-[references/ship-feature.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/references/ship-feature.md). The
+[references/ship-feature.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/ship-feature.md). The
 `ticket` arg only names the folder in free-text `feature` mode. In spec mode it is ignored, which is
 harmless. The key still shows up in the report because it is part of the spec id
 `spec-HIRE-3-accounts-and-roles`.
 
 ### What the phases did
 
-`src/workflows/ship-feature.js` declares 12 phases. In spec mode, **Investigate** is skipped because
-the spec already holds the investigation. Each phase is pinned to a model tier: deep reasoning for
-Spec, Converge, Visual, Review, Acceptance, Docs and Report; standard for Detect, Build, Gates, the
-review verification votes and TestPlan ([docs/effort-guidelines.md](../../reference/effort-guidelines.md)). The log lines use the workflow's own
+`src/workflows/ship-feature.js` declares 17 phases. In spec mode, **Investigate** and **Clarify**
+are skipped because the spec already holds the investigation and passed its clarity gate, and
+**Rules** runs only when the spec's frontmatter lists `brs`, which HIRE-3's doesn't. Each phase is
+pinned to a model tier: deep for Spec, Converge, Visual, Review and Acceptance; standard for Detect,
+Build, Gates, the review verification votes, Fix, Docs, TestPlan and Report; light for Prepare and
+Close ([docs/effort-guidelines.md](../../reference/effort-guidelines.md)). The log lines use the workflow's own
 formats.
 
 *Simulated progress log:*
 
 ```
+Detect: contract-sync installed — runs as a gate (node scripts/contract-sync.mjs in web)
 Detect: backend:laravel@api, frontend:nextjs@web (cross-repo)
-Loaded spec spec-HIRE-3-accounts-and-roles (api/.ai/specs/spec-HIRE-3-accounts-and-roles): 5 pending task(s)
+Loaded spec spec-HIRE-3-accounts-and-roles (api/.ai/specs/spec-HIRE-3-accounts-and-roles): 5 task(s) to build
+Prepare: backend stays on "feature/HIRE-3-accounts-and-roles"
+Prepare: frontend stays on "feature/HIRE-3-accounts-and-roles"
+Prepare: spec-HIRE-3-accounts-and-roles status approved → in-progress
 Build: 5/5 task(s) implemented
 Gates round 1: fixing 1 failing gate(s)
 Converge round 1: 1 gap task(s) appended — rebuilding
 Build: 6/6 task(s) implemented
-Converge round 2: no gaps — implementation matches the spec.
+Converge round 2: no code gaps — implementation matches the spec.
 Visual: 2 finding(s)
 Review: 0 confirmed finding(s)
+Fix: stopped (clean) after 0 round(s); fixed none; remaining none
 Acceptance: RESOLVED
 Docs: 1 updated, 0 new
 TestPlan: 7 step(s) → api/.ai/specs/spec-HIRE-3-accounts-and-roles/manual-test.md
@@ -415,11 +427,14 @@ TestPlan: 7 step(s) → api/.ai/specs/spec-HIRE-3-accounts-and-roles/manual-test
 
 **Detect.** Both repos are git work trees with committed files (`tracked: true`), so there are no WIP
 warnings. Each repo gets its gate commands from the kit's STACKS registry: `./vendor/bin/pint --test`,
-`./vendor/bin/phpstan analyse --no-progress` and `php artisan test` in `api/`, and `npm run lint`,
-`npx tsc --noEmit` and `npm test` in `web/`.
+`./vendor/bin/phpstan analyse --no-progress`, `php artisan test` and `composer audit` in `api/`, and
+`npm run lint`, `npx tsc --noEmit`, `npx next build`, `npx vitest run` and `npm audit` in `web/`.
+Detect also finds the contract-sync checker that greenfield-build put in `web/scripts/` (chapter 02),
+so API drift between the repos is one more gate.
 
-**Spec.** The status was `approved` and tasks were pending, so the phase changes exactly one
-frontmatter line: `status: in-progress`.
+**Spec and Prepare.** The Spec phase only loads the approved spec; it changes no file. Prepare then
+checks each repo's branch (both are already on the feature branch, so they stay) and changes exactly
+one frontmatter line: `status: approved` becomes `status: in-progress`.
 
 **Build.** The tasks run one at a time, each in its repo, with the specialist for its stack tag:
 `laravel-backend-dev` for tasks 1-3 in `api/`, `nextjs-frontend-dev` for tasks 4-5 in `web/`. Every task
@@ -460,20 +475,24 @@ contrast. *Simulated:*
 
 Neither finding blocks.
 
-**Review.** Four dimensions (correctness, security, performance, design) each review the change.
-Every finding then goes to three independent verifiers that try to refute it. A finding is confirmed
-only when a majority of the votes that came back say it's real, and at least two do. *Simulated
-summary:*
+**Review.** Five dimensions (correctness, security, performance, design and tests) each review the
+change. A business-rules dimension joins only when the spec's frontmatter lists `brs`. The change
+touches controllers, routes and `middleware.ts`, so a deep security pass reads those risk areas as
+well. Every finding then gets two verifier votes, one through a correctness lens and one through
+reproducibility, each trying to refute it. Two "real" votes confirm a finding and two "not real"
+votes refute it; a third vote, on severity, runs only when the two disagree or one doesn't come
+back. *Simulated summary:*
 
 | Dimension | Finding raised | Votes real | Result |
 |-----------|----------------|-----------:|--------|
-| security | `next` on `/login` allows an open redirect | 0/3 | refuted: `safeNext()` resolves `next` against a fixed internal origin with the URL parser and falls back to `/dashboard` unless the origin is unchanged |
-| security | token returned in the register/login JSON body | 0/3 | refuted: only the Next.js server receives it (ADR-0001); the browser never calls `:8000` |
-| correctness | employer registration can leave a user without a company | 0/3 | refuted: `AuthService::register` wraps both inserts in `DB::transaction` |
-| performance | login looks users up by email without an index | 0/3 | refuted: `users.email` has a unique index |
-| design | register and login share one rate-limit bucket (`throttle:6,1` keys by domain + IP), so 6 failed registrations also block login for a minute | 0/3 | refuted: matches AC-9 as approved ("both routes deliberately share one bucket") |
+| security | `next` on `/login` allows an open redirect | 0/2 | refuted: `safeNext()` resolves `next` against a fixed internal origin with the URL parser and falls back to `/dashboard` unless the origin is unchanged |
+| security | token returned in the register/login JSON body | 0/2 | refuted: only the Next.js server receives it (ADR-0001); the browser never calls `:8000` |
+| correctness | employer registration can leave a user without a company | 0/2 | refuted: `AuthService::register` wraps both inserts in `DB::transaction` |
+| performance | login looks users up by email without an index | 0/2 | refuted: `users.email` has a unique index |
+| design | register and login share one rate-limit bucket (`throttle:6,1` keys by domain + IP), so 6 failed registrations also block login for a minute | 0/2 | refuted: matches AC-9 as approved ("both routes deliberately share one bucket") |
 
-Only `critical` findings block the Docs phase and `SHIP`. Nothing was confirmed here. The shared
+An open critical finding skips the Docs phase, and a critical or major one, confirmed and unfixed or
+never verified, blocks `SHIP`. Nothing was confirmed here. The shared
 bucket was a decision Maya approved in AC-9, so the verifiers refute it as a defect. A separate named
 limiter can come later if support ever sees complaints.
 
@@ -500,19 +519,23 @@ DevTools, is a human job, so TestPlan turns it into a manual step.
 responses, and the `invalid_credentials` and `too_many_requests` codes. The four `endpoints.ts` entries
 were already added by task 4, as the Always boundary requires (INV-06).
 
-**TestPlan.** The phase writes
-[`manual-test.md`](artifacts/api/.ai/specs/spec-HIRE-3-accounts-and-roles/manual-test.md) into the
-spec folder, replacing the draft: 7 steps with exact URLs, commands and expected results, covering the
-happy path and every AC or MNC without an automated test. It then fills the manual rows in the
-Traceability table (AC-10 → `manual-test.md#step-2`, AC-11 → `#step-4`, MNC-2 → `#step-5`). The run
-is shippable, so it also sets `status: done` in the frontmatter.
+**TestPlan.** The phase updates
+[`manual-test.md`](artifacts/api/.ai/specs/spec-HIRE-3-accounts-and-roles/manual-test.md) in the
+spec folder in place: 7 steps with exact URLs, commands and expected results, covering the happy path
+and every AC or MNC without an automated test. Nobody had ticked a draft step yet, so every step
+reflects the shipped code.
+
+**Close.** This phase fills the manual rows in the Traceability table (AC-10 → `manual-test.md#step-2`,
+AC-11 → `#step-4`, MNC-2 → `#step-5`). The run is shippable, so it also sets `status: done` in the
+frontmatter.
 
 **Report.** *Simulated, abridged:*
 
 ```
 Recommendation: SHIP
 Tasks: 6/6 (1 added by converge round 1). Remaining gaps: none.
-Gates: api pint ✓ phpstan ✓ pest ✓ (10 new tests in tests/Feature/Auth) · web lint ✓ tsc ✓ vitest ✓
+Gates: api pint ✓ phpstan ✓ pest ✓ (10 new tests in tests/Feature/Auth) composer audit ✓
+       · web lint ✓ tsc ✓ next build ✓ vitest ✓ npm audit ✓ · contract-sync ✓
 Visual: 2 minor. Review: 0 confirmed.
 Acceptance: RESOLVED (journey + 11 AC + 2 MNC).
 Docs: api/docs/api/api-contracts.md (Auth section).
@@ -520,8 +543,8 @@ Manual test plan: api/.ai/specs/spec-HIRE-3-accounts-and-roles/manual-test.md �
 with both dev servers up and fresh seed data.
 ```
 
-`SHIP` requires all of this: every task built, gates green, no converge gap left, no critical finding,
-acceptance resolved, and no WIP repo. Anything less comes back as `FIX-FIRST` or `BLOCKED`, with the
+`SHIP` requires all of this: every task built, gates green, no converge gap left, no critical or major
+finding, acceptance resolved, and no WIP repo. Anything less comes back as `FIX-FIRST` or `BLOCKED`, with the
 blockers listed and a suggested `/simple-task` or re-run.
 
 ## Step 7 — Reading the code the pipeline wrote
@@ -647,6 +670,9 @@ git -C api push -u origin feature/HIRE-3-accounts-and-roles
 git -C web push -u origin feature/HIRE-3-accounts-and-roles
 ```
 
+`/open-pr --spec=spec-HIRE-3-accounts-and-roles --report=<the run's reportPath>` would build both PR
+bodies from the spec and the ship report (every acceptance criterion mapped to its test) and open them
+backend first, cross-linked. This chapter runs `gh pr create` by hand to show what goes into them.
 Open the API PR first, then the web PR that links to it, then link back:
 
 ```bash
@@ -676,7 +702,7 @@ and ["11. Split backend and frontend repos"](../../reference/usage-examples.md#1
 | | What happened | What to do |
 |---|---|---|
 | F2 | ship-feature resolves `spec` under `./.ai/specs` of the session directory | From the workspace root pass `spec: "api/.ai/specs/spec-HIRE-3-accounts-and-roles"`, or start the session inside `api/` |
-| F6 | Two repos looked like an L spec | Size by rules and task count. Already-validated rules aren't new rules, so HIRE-3 is M |
+| F6 | The L row of the size table lists multi-repo, so two repos look like an L spec | write-spec states the size and you can override it. Size by rules and task count: already-validated rules aren't new rules, so HIRE-3 stays M |
 | F7 | Approval must happen in the running `/sdd` conversation | Pick **Stop here (draft)** for asynchronous review, then re-run `/sdd <spec>` with the approver present |
 | F8 | No tracker connected | Paste the ticket text when `/sdd` asks. The link-back step is skipped |
 

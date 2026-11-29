@@ -8,7 +8,7 @@ How specs are named, structured, approved, and executed. The authoring skill is 
 - **Proportional.** Size the work first; small work gets little or no markdown.
 - **Readable cold.** A fresh-context clarity gate must find no open questions before approval.
 - **Traceable.** Every acceptance criterion and must-not-change item maps to a test or a manual-test step.
-- **Human-approved.** Nothing is built from a `draft` spec.
+- **Human-approved.** Nothing is built from a `draft` spec, apart from the two exceptions under Lifecycle.
 
 ## Directory layout
 
@@ -93,9 +93,11 @@ approved_by:
 approved_at:
 created: 2026-10-18
 stacks: [<stack-key>, <stack-key>]
+slice: SL-05             # backlog.md slice this spec builds; omit without a product brief
+brs: [BR-30, BR-31]      # product-brief rule ids the ACs enforce; omit without a brief
 ```
 
-Sections, in order: **Summary · Context · Scope (in/out) · Must NOT change · Acceptance criteria · Quality attributes (optional, M/L) · Boundaries (Always / Ask first / Never) · Technical context · Decisions (optional) · Deviations (written by ship-feature after a build) · Open questions · Dependencies**.
+Sections, in order: **Summary · Context · Scope (in/out) · Must NOT change · Acceptance criteria · Quality attributes (optional, M/L) · Rollout (L, migrations, public API contract changes) · Boundaries (Always / Ask first / Never) · Technical context · Decisions (optional) · Deviations (written by ship-feature after a build) · Open questions · Dependencies**.
 
 - **Acceptance criteria** — `AC-n`, written in EARS (`WHEN <trigger> THE SYSTEM SHALL <response>`) or Given/When/Then; one observable outcome each.
 - **Must NOT change** — `MNC-n`, existing behavior that must stay identical. Mandatory for bugs and improvements, and the primary contract of a `refactor` spec (characterization tests are written first); fix-bug and ship-feature re-check these in Acceptance.
@@ -107,9 +109,10 @@ Sections, in order: **Summary · Context · Scope (in/out) · Must NOT change ·
 ## tasks.md
 
 - Task lines `- [ ] N. Title (stack)` with a `Covers: AC-1, MNC-2` line and a final `**Verify**:` subitem. Tools find the next task by the first unchecked `- [ ] N.` code task (see Task kinds below).
-- A **Traceability** table: one row per AC and MNC → `Verified by` (test `file::name` or `manual-test.md#step-N`), kind, task.
+- A **Traceability** table: one row per AC, MNC and NFR → `Verified by` (test `file::name` or `manual-test.md#step-N`), kind, task.
 - **Verification gates** — only the tooling detected in the project.
 - Gap tasks added by ship-feature's Converge phase continue the numbering under `## Phase: Gaps (converge round N)`. They go at the end of tasks.md, or directly above the first unchecked gate when there is one; a gap that lands below that gate stops the round unbuilt.
+- Finding tasks added by ship-feature after its review go under `## Phase: Review findings`, placed the same way.
 
 - **Task kinds.** A task's kind comes from its title text right after `N. `: `Gate:` makes it an owner gate, `Manual:` a manual step, and anything else (no prefix) a code task. The prefix is case-sensitive and plain text, with no bold or backticks (`- [ ] 4. Manual: check the invoice PDF in Acrobat`).
 - A **gate** (`Gate:`) is checked only by the owner, and no task at or after the first unchecked gate runs.
@@ -123,11 +126,12 @@ Sections, in order: **Summary · Context · Scope (in/out) · Must NOT change ·
 ```
 /write-spec ──► draft ──(clarity gate empty + human approves in /sdd)──► approved
                                    sets approved_by, approved_at
-approved ──(ship-feature or /execute-task starts)──► in-progress ──(all tasks, gates, acceptance)──► done
+approved ──(ship-feature or /execute-task starts)──► in-progress ──(all tasks, gates, no open Manual task)──► done
 ```
 
 - Only `/sdd` sets `approved`; it may offer to post the spec link to the ticket (asks first).
-- ship-feature refuses `draft` specs; `/execute-task` warns and asks.
+- ship-feature refuses `draft` specs; `/execute-task` warns and asks. ship-feature also needs a resolved acceptance walk before `done`.
+- Two exceptions build without human approval: a ship-feature run started from a description (no `{ spec }`) writes its own spec and moves it from `draft` to `in-progress` once its clarity gate finds no open question, and `allowDraft: true` builds a draft spec as it is.
 - Legacy specs without frontmatter are executed as-is.
 
 ## Execution
@@ -145,25 +149,18 @@ load session state → first unchecked task → load its context → RED (failin
 → GREEN → refactor → verification gates (code-quality) → check the task, update state and resume hint → next or pause
 ```
 
-Gate reports go to `.ai/verification/<spec-folder>/`. Beyond the standard gates, check what the task type needs:
-
-| Task type | Also verify |
-|-----------|-------------|
-| Database | migration runs, rolls back and re-runs; model attributes and relationships match the migration; the factory creates valid rows; `docs/schemas/{table}.md` matches |
-| API | route registered; policy exists and is enforced; request validation defined; resource shapes the response; feature tests cover success, validation and authorization failures; `docs/api/api-contracts.md` updated |
-| Service | contract bound in a service provider; DTOs in and out with strict types; unit tests pass |
-| Frontend | page or component renders the contract's data; mutations re-check the session; unit tests (and a browser test for a journey) pass; the production build succeeds |
+Gate reports go to `.ai/verification/<spec-folder>/`. What a task of a given stack must also check comes from that stack add-on's conventions skill.
 
 When all tasks are checked, `/open-pr --spec=<spec-folder>` opens the pull request.
 
 ## Spec lint
 
-`node tools/spec-lint.mjs [--warn] [--verified] [--root <dir>] <spec-dir>` (installed copy: `skills/write-spec/scripts/spec-lint.mjs`) checks a spec folder with no model or network call. Each finding is `<file>:<line> <error|warning> <problem>. Fix: <fix>`; a clean folder prints `spec-lint: <dir> OK`. Exit 1 when a blocker is found, 0 otherwise, 2 on a usage error, 3 from `--gates` when tasks.md has an unchecked gate task. `/write-spec` runs it before the clarity gate, `/sdd` before asking for approval (the spec stays `draft` while blockers remain), and `verify.sh` runs it with `--warn` over `.ai/specs/*/`.
+`node .claude/skills/write-spec/scripts/spec-lint.mjs [--warn] [--verified] [--root <dir>] <spec-dir>` (file-copy install; in plugin mode the skills run their own copy) checks a spec folder with no model or network call. Each finding is `<file>:<line> <error|warning> <problem>. Fix: <fix>`; a clean folder prints `spec-lint: <dir> OK`. Exit 1 when a blocker is found, 0 otherwise, 2 on a usage error, 3 from `--gates` when tasks.md has an unchecked gate task. `/write-spec` runs it before the clarity gate, and `/sdd` before asking for approval (the spec stays `draft` while blockers remain). In the kit's own repo it is `tools/spec-lint.mjs`, and `verify.sh` runs it with `--warn` over `.ai/specs/[!_]*/` (folders starting with `_`, such as `_archive`, are skipped).
 
-**Blockers**: missing or empty Acceptance criteria; an AC with no `SHALL` and no `THEN`, or using a vague term; missing Must NOT change when `type` is bug, improvement or refactor; missing or empty Out of scope; empty `stakeholders` together with empty `approved_by`; an AC, MNC or NFR id absent from the Traceability table (all ids when tasks.md or the table is missing); an unchecked Open question when `status: approved`.
+**Blockers**: spec-lite.md not found; missing or empty Acceptance criteria; an AC with no `SHALL` and no `THEN`, or using a vague term; missing Must NOT change when `type` is bug, improvement or refactor; missing or empty Out of scope; empty `stakeholders` together with empty `approved_by`; an AC, MNC or NFR id absent from the Traceability table (all ids when tasks.md or the table is missing); an unchecked Open question when `status: approved`; a task id repeated across tasks.md and tasks-archive.md; an unchecked task in tasks-archive.md.
 
-**Warnings**: an unchecked gate task; a top-level task with no `Covers:` line; a Traceability row whose Verified by cell holds no valid item, or an item matching no form below.
+**Warnings**: an unchecked gate task; a code task whose title asks for a version-control or release step (commit, push, deploy, merge or release), which should start with `Gate:` or `Manual:`; a top-level task with no `Covers:` line; a Traceability row whose Verified by cell holds no valid item, or an item matching no form below.
 
-**Verified by grammar**: items separated by `;`, each one of `path` (one token, relative to the repo root), `path::exact test title` (no `;` or `::` in the title), `manual-test.md#step-N` (needs a `### Step N:` heading in manual-test.md), or a named check (an item starting with `verify `, or `gen-indexes --check`, `gen-stacks --check`, `gen-guide-example --check`, `gen-retired-hashes --check`). `--verified` turns a missing path, a title not found in its file by fixed-string search, or a missing step heading into a blocker, and skips named checks. `--warn` prints every finding as a warning and exits 0.
+**Verified by grammar**: items separated by `;`, each one of `path` (one token, relative to the repo root), `path::exact test title` (no `;` or `::` in the title), `manual-test.md#step-N` (needs a `### Step N:` heading in manual-test.md), or a named check (an item starting with `verify `; the kit's own repo also names `gen-indexes --check`, `gen-stacks --check`, `gen-guide-example --check` and `gen-retired-hashes --check`). `--verified` turns a missing path, a title not found in its file by fixed-string search, or a missing step heading into a blocker, and skips named checks. `--warn` prints every finding as a warning and exits 0.
 
 **Vague terms**: the closed `VAGUE_TERMS` list exported by the script, matched case-insensitively on word boundaries, skipping backtick spans and double-quoted spans: fast, quick, quickly, robust, scalable, user-friendly, intuitive, appropriate, appropriately, as needed, as appropriate, reasonable, reasonably, properly, efficient, efficiently, seamless, seamlessly, easy, easily, simple, simply, flexible, adequate, sufficient, optimal, graceful, gracefully.

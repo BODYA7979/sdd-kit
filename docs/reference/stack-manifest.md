@@ -2,7 +2,7 @@
 
 A stack manifest, `stack.json`, is the one file that teaches the SDD Kit workflows a stack: how to recognise it, which agent implements it, which gates verify it and how to scaffold, deploy and test it. The workflows read manifests and never name a stack themselves, so a new stack is a new manifest, not a code change.
 
-The format is defined by [`src/workflows/lib/stack.schema.json`](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/workflows/lib/stack.schema.json). The examples on this page use a fictional stack, `acme`. To generate a manifest and a full add-on from a few answers, run `/new-stack`; this page is the field reference behind it.
+The format is defined by [`src/workflows/lib/stack.schema.json`](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/workflows/lib/stack.schema.json). The examples on this page use a fictional stack, `acme`. To generate a manifest and a full add-on from a few answers, run `/new-stack`; this page is the field reference behind it.
 
 ## Shape
 
@@ -176,7 +176,7 @@ Without an `e2e` block the stack declares no browser tests. A frontend's `e2e` b
 
 ## Agent and trust
 
-`agent.name` is the specialist's agent name. `agent.plugin` is the name of the plugin that ships it; when set, workflows try the bare name first, then `<plugin>:<name>`. When the agent cannot be resolved, the workflow logs the attempted names and falls back to the default agent. `/execute-task` and `/simple-task` resolve `agent.name` the same way, in the same order and under the same trust and `extends` rules (the `verification-gates` skill, Repos and stack keys); when no specialist resolves, they build in the session and say so once.
+`agent.name` is the specialist's agent name. `agent.plugin` is the name of the plugin that ships it; when set, workflows try the bare name first, then `<plugin>:<name>`, and in plugin mode the other way round. When the agent cannot be resolved, the workflow logs the attempted names and falls back to the default agent. `/execute-task` and `/simple-task` resolve `agent.name` the same way, in the same order and under the same trust and `extends` rules (the `verification-gates` skill, Repos and stack keys); when no specialist resolves, they build in the session and say so once.
 
 Where a manifest comes from decides whether its commands may run:
 
@@ -195,7 +195,7 @@ Report prompts get these validated fields, never the raw Detect object. A reject
 
 The trust check that skills run is the kit's own `trust-store.mjs`. The script is self-contained: `tools/gen-stacks.mjs` bundles the workflows' manifest checks and the first-party entries into it, and it loads no other script or registry file, so the hash covers everything it runs. A project copy is used only when its SHA-256 equals the hash generated into the `verification-gates` skill, and never by a hash stored in the project. When no copy can be verified, the check reports `trust check unavailable` and every overlay counts as untrusted. The trust store is always `~/.claude/sdd-kit/trusted-stacks.json` in your home directory as the operating system's user database records it; neither `$HOME` nor `CLAUDE_CONFIG_DIR` moves it, because a project setting can change both. User stack manifests still live in the config directory (`CLAUDE_CONFIG_DIR`, else `~/.claude`), since each one needs an approval anyway. As a further check, a config directory that resolves inside the current directory, its git toplevel, `CLAUDE_PROJECT_DIR`, or any ancestor of the current directory that holds `.git` is refused: the user stacks and plugin list there are reported unreadable.
 
-The shell guard that refuses writes to a trust store and agent-run approvals (`block-dangerous.sh`) is best-effort hardening, not a boundary: it matches text in the command, so a symlink to the store, a directory glob or a script assembled at run time can get past it. Those are known limits, listed in [hooks/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/share/hooks/README.md) (Trust store guard), and the approval itself stays a human action in your own terminal.
+The shell guard that refuses writes to a trust store and agent-run approvals (`block-dangerous.sh`) is best-effort hardening, not a boundary: it matches text in the command, so a symlink to the store, a directory glob or a script assembled at run time can get past it. Those are known limits, listed in [hooks/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/share/hooks/README.md) (Trust store guard), and the approval itself stays a human action in your own terminal.
 
 Out of scope: running a workflow on a repository you do not trust. Agents read repository files and have Bash, so hostile repository content can steer them whatever `/stack-trust` says. `/stack-trust` controls manifests, not repository content. That includes values a repository's settings supply, such as the settings `env` values in `.claude/settings.json` (`NODE_OPTIONS`, `PATH`): they reach every process the agents start and sit outside the threat model.
 
@@ -216,7 +216,7 @@ An overlay normally applies only to repos that match no stack the kit ships. To 
 
 - **Required:** `name`, `order` and `extends`. `extends` names a first-party key (any stack the kit ships, whether or not its add-on is installed), never `other` or an overlay key.
 - **Semantics:** fields the overlay declares replace the first-party values wholesale; every other field is inherited, `devUrl` included. A trusted extending overlay takes over the repos Detect classifies as the extended stack, and the run report shows the overlay's key for them. If it declares `agent`, that agent implements the repo.
-- **Refused fields:** `detect`, `markers`, `packages` and `role` (classification never changes), and `devUrlHosts`. Such a manifest is rejected (`rule extendsField`). The overlay's own name may not be a first-party key (`rule extendsName`), and `extends` may not name a key outside the first-party list (`rule extendsTarget`). A first-party manifest may not declare `extends`.
+- **Refused fields:** `detect`, `markers`, `packages` and `role` (classification never changes) are rejected under `rule extendsField`; `devUrlHosts` is refused in any overlay manifest, extending or not, under `rule additionalProperties`. The overlay's own name may not be a first-party key (`rule extendsName`), and `extends` may not name a key outside the first-party list (`rule extendsTarget`). A first-party manifest may not declare `extends`.
 - **Trust:** the same `/stack-trust` approval as any overlay, by content hash. Until it is approved, or after an edit, the overlay is ignored with a log line and the first-party stack keeps running unchanged. `/stack-trust` shows the extended key and every inherited command before you approve. Detect runs the overlay's own commands, such as its running check, only once its hash is in the trust store.
 - **Tie-break:** when several trusted overlays extend the same key, the lowest `order` wins, then the key in code-unit order. Each loser is logged.
 
@@ -242,18 +242,7 @@ Workflows discover manifests in this order: the project's `.claude/stacks/`, the
 
 A manifest Detect returns without a source label of the form `project:.claude/stacks/<file>`, `user:~/.claude/stacks/<file>` or `plugin:<name>@<marketplace>` is rejected with the reason `missing or invalid source`, and its text is not read.
 
-Detect reads the trust store in your home directory and the user config directory (`CLAUDE_CONFIG_DIR`, else `~/.claude`) with the Read and Glob tools on literal paths, never through a shell command. It finds the home directory from the user database (`id -un`, then `dscl` on macOS or `getent passwd` on Linux), not from `$HOME`. Claude Code asks before any read outside the project, and a workflow agent cannot answer, so a fresh user's run reports `trustStore unreadable`, `user stacks unreadable` or `plugin list unreadable` and treats every overlay manifest as untrusted. `/stack-trust` offers to add exactly four Read allow rules to your user settings, and `/framework-doctor` reports any that are missing:
-
-```
-Read(~/.claude/sdd-kit/trusted-stacks.json)
-Read(~/.claude/stacks/**)
-Read(~/.claude/plugins/installed_plugins.json)
-Read(~/.claude/plugins/cache/**)
-```
-
-The last rule covers the `stack.json` of installed plugins, which live under `plugins/cache/`.
-
-With `CLAUDE_CONFIG_DIR` set elsewhere, the last three rules name that directory as an absolute path (`Read(//path/to/config/stacks/**)`); the first always names the store in your home directory, as an absolute path when `$HOME` points somewhere else. `claude plugin list --json` is tried first only if your settings already allow it; without it the installed-plugins file is used.
+Detect reads the trust store in your home directory and the user config directory (`CLAUDE_CONFIG_DIR`, else `~/.claude`) with the Read and Glob tools on literal paths, never through a shell command. It finds the home directory from the user database (`id -un`, then `dscl` on macOS or `getent passwd` on Linux), not from `$HOME`. Claude Code asks before any read outside the project, and a workflow agent cannot answer, so a fresh user's run reports `trustStore unreadable`, `user stacks unreadable` or `plugin list unreadable` and treats every overlay manifest as untrusted. `/stack-trust` offers to add exactly four Read allow rules to your user settings, and `/framework-doctor` reports any that are missing. The rules, and their absolute forms when `CLAUDE_CONFIG_DIR` or `$HOME` point elsewhere, are in [CONFIGURE, Stack trust](configure.md#stack-trust); `/stack-trust` prints the exact text. `claude plugin list --json` is tried first only if your settings already allow it; without it the installed-plugins file is used.
 
 Staged first-party manifests are informational. File-copy installs stage copies of the kit's manifests under `.claude/stacks/` so you can read them, but editing one has no effect: the inlined registry wins, and a changed copy is reported as stale. To change a stack's behaviour, author a new key with `/new-stack`.
 
@@ -263,6 +252,6 @@ Loading an add-on plugin is consent to its hooks, so an add-on's `hooks/hooks.js
 
 ## Related
 
-- `/new-stack` scaffolds a manifest and add-on from a few answers; its template is [`src/templates/stack-addon/`](https://github.com/stasmarkov/sdd-kit/tree/v4.4.1/share/templates/stack-addon).
+- `/new-stack` scaffolds a manifest and add-on from a few answers; its template is [`src/templates/stack-addon/`](https://github.com/stasmarkov/sdd-kit/tree/v4.6.0/share/templates/stack-addon).
 - `node tools/gen-stacks.mjs` regenerates the workflow registry from the kit's manifests; `./verify.sh` checks the add-on layout (Check 16).
-- [Plugin mode](plugin-mode.md) explains add-on installation.
+- [INSTALLATION, Plugin mode](installation.md#plugin-mode) explains add-on installation.

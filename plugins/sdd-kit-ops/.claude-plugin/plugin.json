@@ -1,6 +1,6 @@
 {
   "name": "sdd-kit-ops",
-  "version": "4.4.1",
+  "version": "4.6.0",
   "description": "Operations add-on for Laravel applications: deploy, rollback, feature flags, health checks, incident response, and ops analysis agents.",
   "author": {
     "name": "Stas Markov"

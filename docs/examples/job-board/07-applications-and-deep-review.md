@@ -6,15 +6,16 @@ HIRE-6 is the first feature that moves personal data between two kinds of users.
 name, email, headline and cover letter go to an employer, and only to the right one. The build
 follows the same feature pipeline as chapters 04 and 05: spec, human approval, then ship-feature.
 This chapter compresses those parts and spends its time on what happens **after** ship-feature
-reports `SHIP`. Alex Rivera gates the merge with `/deep-review`, a reviewer that never saw the
-spec or the prompt. It finds a real bug. Alex fixes it with a small `/simple-task`, re-reviews,
+reports `SHIP`. Alex Rivera gates the merge with `/deep-review`, a reviewer that gets the
+acceptance criteria and business rules but none of the implementer's reasoning. It finds a real
+bug. Alex fixes it with a small `/simple-task`, re-reviews,
 and merges both repos in order.
 
 Reference pages, so this chapter doesn't repeat them:
 
 - [USAGE-EXAMPLES.md, section 1 "Feature from a ticket"](../../reference/usage-examples.md#1-feature-from-a-ticket) and [section 9 "Review before merge"](../../reference/usage-examples.md#9-review-before-merge)
-- [`/sdd` route reference: ship-feature](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/references/ship-feature.md): args, phases, outputs, done-when
-- [`deep-review` skill](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/deep-review/SKILL.md) and its [report template](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/deep-review/references/adversarial-review.md#report-template)
+- [`/sdd` route reference: ship-feature](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/ship-feature.md): args, phases, outputs, done-when
+- [`deep-review` skill](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/deep-review/SKILL.md) and its [report template](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/deep-review/references/adversarial-review.md#report-template)
 
 | | |
 |---|---|
@@ -25,8 +26,8 @@ Reference pages, so this chapter doesn't repeat them:
 | Date | 2026-10-24 |
 | Review report | [`api/.ai/reviews/REVIEW-spec-HIRE-6-job-applications-20261024-161502.md`](artifacts/api/.ai/reviews/REVIEW-spec-HIRE-6-job-applications-20261024-161502.md) |
 
-> Command names below are bare (`/sdd`, `/deep-review`). In plugin mode they are namespaced
-> (`/sdd-kit:sdd`, `/sdd-kit:deep-review`). See [chapter 01](01-workspace-and-install.md).
+> Command names below are bare (`/sdd`, `/deep-review`) and work as typed in both install modes.
+> Only `Workflow()` names take the `sdd-kit:` prefix in plugin mode. See [chapter 01](01-workspace-and-install.md).
 
 It assumes the state at the end of [chapter 06](06-execute-task-candidate-profiles.md): HIRE-3 to
 HIRE-5 are merged in both repos, so candidates can register, sign in and save a profile at
@@ -36,7 +37,10 @@ HIRE-5 are merged in both repos, so candidates can register, sign in and save a 
 
 ## 1. Spec and approval (compressed)
 
-Branch both repos first. ship-feature writes into whatever is checked out.
+Branch both repos first, from a freshly pulled `main`. ship-feature stays on any branch that isn't
+protected; on `main` its Prepare phase would switch each repo to a feature branch itself (here the
+same `feature/HIRE-6-job-applications` it derives from the spec folder), but branching by hand lets
+Alex pull first.
 
 ```bash
 cd ~/work/hireboard
@@ -71,7 +75,7 @@ note in [chapter 08](08-careers-page-s-spec-and-trivial-change.md)). Then `/sdd`
 ```text
 Size: M — schema change (job_applications) + 3 API endpoints + 3 pages, 5 tasks.
   Not L: BR-21 and BR-30..BR-33 already exist in docs/context/business-rules.md (validated
-  with the product brief), and an api + web feature is the template's own M shape.
+  with the product brief), 5 tasks, and the template's own M example lists two stacks.
 Investigated: web/app/jobs/[id]/page.tsx already links "Apply" to /jobs/[id]/apply (404 today);
   web/middleware.ts already matches /applications, /employer and /jobs/:id/apply;
   JobPostingRepositoryInterface::findById() returns postings in any status.
@@ -130,7 +134,7 @@ walks through every spec section in detail.
 `/sdd` shows the call before launching it:
 
 ```js
-Workflow({ name: "ship-feature", args: {
+Workflow({ name: "sdd-kit:ship-feature", args: {
   spec: "api/.ai/specs/spec-HIRE-6-job-applications",
   ticket: "HIRE-6",
   repos: { backend: "api", frontend: "web" },
@@ -158,11 +162,11 @@ Build       1 schema doc + migration + model + factory                 laravel-b
             3 candidate/employer lists + policy + tests                 laravel-backend-dev  ✓
             4 /jobs/[id]/apply + ApplyForm + submitApplicationAction    nextjs-frontend-dev  ✓
             5 /applications + /employer/applications                    nextjs-frontend-dev  ✓
-Gates       api  pint ✓  phpstan ✓  php artisan test ✓
-            web  lint ✓  tsc ✓  npm test ✓  npm run build ✓ (routes added)
+Gates       api  pint ✓  phpstan ✓  php artisan test ✓  composer audit ✓
+            web  lint ✓  tsc ✓  next build ✓  vitest ✓  npm audit ✓  contract-sync ✓
 Converge    round 1: every AC and MNC has a test or manual step; no gap tasks appended
-Visual      /jobs/[id]/apply, /applications, /employer/applications at 375/768/1280: no issues
-Review      4 dimensions → 3 candidate findings → 0 confirmed (two verifier votes each, refuted)
+Visual      /jobs/[id]/apply, /applications, /employer/applications at 375/768/1440: no issues
+Review      5 dimensions + deep security pass → 3 candidate findings → 0 confirmed (two verifier votes each, refuted)
 Fix         stopped (clean) after 0 round(s); fixed none; remaining none
 Acceptance  journey re-walked at http://localhost:3000:
               new candidate without profile → apply → "Create your candidate profile before
@@ -171,8 +175,8 @@ Acceptance  journey re-walked at http://localhost:3000:
               employer@acme.test → /employer/applications lists the applicant ✓
               AC-1..AC-8 ✓   MNC-1 ShowJobPostingTest unchanged ✓   MNC-2 guest /jobs/{id} ✓
 Docs        api/docs/api/api-contracts.md: 3 endpoints, error codes
-TestPlan    api/.ai/specs/spec-HIRE-6-job-applications/manual-test.md (5 steps);
-            Traceability AC-8 / MNC-2 → manual-test.md#step-1..#step-3; status → done
+TestPlan    api/.ai/specs/spec-HIRE-6-job-applications/manual-test.md (5 steps)
+Close       Traceability AC-8 / MNC-2 → manual-test.md#step-1..#step-3; status → done
 Report      SHIP
 ```
 
@@ -310,9 +314,11 @@ No `--depth` means `adversarial`, the default:
   It runs on the `deep` tier, while ship-feature's Build phase wrote the code on the `standard`
   tier ([docs/effort-guidelines.md](../../reference/effort-guidelines.md#model-tier-selection)). The
   reviewer is never the session that wrote the code.
-- **No original prompt.** It gets the code, `docs/context/business-rules.md`,
-  `docs/architecture.md` and the gate results. It does not get the ticket, the spec's intent or
-  ship-feature's report, so it judges what the code does, not what it was meant to do.
+- **No implementer's reasoning.** It gets the code, the spec's acceptance criteria,
+  `docs/context/business-rules.md`, `docs/architecture.md` and the gate results. It does not get
+  the implementer's reasoning, the generation logs or earlier review comments (ship-feature's
+  report included), so it judges what the code does against the documented requirement, not
+  against the implementer's explanation of it.
 - **Skeptical persona with fixed criteria.** It assumes every file has bugs until proven
   otherwise and applies 13 fixed review criteria. Each CRITICAL or MAJOR finding is re-read
   against the cited lines before it is reported.
@@ -342,9 +348,10 @@ VERDICT: CHANGES_REQUIRED
 Report: .ai/reviews/REVIEW-spec-HIRE-6-job-applications-20261024-161502.md
 ```
 
-PHPStan runs at level 5 here only because `api/CLAUDE.md` carries a `deep-review:` block with
-`phpstan-level: 5`, matching `phpstan.neon`. Without that block the adversarial depth runs level 9,
-and every static-analysis failure it found would count as a MAJOR finding.
+The adversarial depth runs static analysis at the strictest level the project configures, here
+level 5 from `phpstan.neon`. The `deep-review:` block in `api/CLAUDE.md` records the same
+`phpstan-level: 5`, so the review and the project gate agree. A static-analysis failure at that
+level would count as a MAJOR finding.
 
 The full report is
 [REVIEW-spec-HIRE-6-job-applications-20261024-161502.md](artifacts/api/.ai/reviews/REVIEW-spec-HIRE-6-job-applications-20261024-161502.md).
@@ -364,8 +371,9 @@ stored.
 The AC-4 test (`refuses a duplicate application`) seeds the first application with a factory
 before posting, so it only ever exercises the pre-check. The spec said "even under a race", the
 test proved something narrower, and the build's Converge and Review phases both read "AC-4 has a
-test" as covered. The adversarial reviewer didn't know what AC-4 was meant to prove. It read the
-code, saw two statements that are not atomic, and asked what happens between them.
+test" as covered. The adversarial reviewer had AC-4's text but not anyone's claim that the test
+proved it. It read the code, saw two statements that are not atomic, and asked what happens between
+them.
 
 ## 4. Fix with `/simple-task`, then re-review
 
@@ -525,7 +533,7 @@ In the `api/` session:
 ```
 
 For `web/`, the diff has to come from the web repo's git, so run it there. Headless works the
-same way as in CI ([standard-review reference](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/deep-review/references/standard-review.md#ci-integration)):
+same way as in CI ([standard-review reference](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/deep-review/references/standard-review.md#ci-integration)):
 
 ```bash
 cd ~/work/hireboard/web
@@ -596,10 +604,12 @@ doesn't exist yet. The reverse order would ship an Apply button that answers 404
 is merged and its CI is green, merge the web PR.
 
 > **`/deep-review` complements ship-feature's Review phase. It does not replace it.**
-> ship-feature's panel reviews the build *with* the spec: four dimensions, and each finding has
-> to survive two refutation votes (a third breaks a tie). That makes it good at "does this match what we agreed?".
-> `/deep-review` at the adversarial depth deliberately works *without* the spec or the prompt,
-> so it catches what everyone who read the spec agreed not to look at. Here, everyone who read
+> ship-feature's panel reviews the build *with* the spec and the run's context: five dimensions
+> plus a deep security pass, and each finding has to survive two refutation votes (a third breaks a
+> tie). That makes it good at "does this match what we agreed?". `/deep-review` at the adversarial
+> depth checks the code against the acceptance criteria and business rules *without* the
+> implementer's reasoning, so it catches what everyone who trusted that reasoning agreed not to
+> look at. Here, everyone who read
 > "even under a race" assumed the AC-4 test proved it. Use both for anything that touches auth,
 > personal data or money. For the scenario-level summary, see
 > [USAGE-EXAMPLES.md#9-review-before-merge](../../reference/usage-examples.md#9-review-before-merge).

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 800" font-family="'SF Mono',Menlo,Consolas,monospace" role="img" aria-label="Terminal recording: /sdd routes a ticket to the feature route, writes the spec, asks for approval and launches the ship-feature workflow.">
+<style>.l{opacity:0;animation:s .4s forwards}.l1{animation-delay:0.3s}.l2{animation-delay:1.3s}.l3{animation-delay:2.3s}.l4{animation-delay:3.5s}.l5{animation-delay:4.7s}.l6{animation-delay:5.7s}@keyframes s{to{opacity:1}}@media (prefers-reduced-motion: reduce){.l{animation:none;opacity:1}}</style>
+<rect width="2000" height="800" fill="#1e1e2e"/><rect x="0" y="0" width="2000" height="70" fill="#2a2a3d"/>
+<circle cx="50" cy="35" r="14" fill="#ff5f57"/><circle cx="95" cy="35" r="14" fill="#febc2e"/><circle cx="140" cy="35" r="14" fill="#28c840"/>
+<text x="1000" y="45" font-size="28" fill="#9aa0b5" text-anchor="middle">claude — your-project</text>
+<g font-size="40">
+<text class="l l1" x="70" y="140" fill="#cdd6f4"><tspan fill="#a6e3a1">❯</tspan> /sdd PROJ-123</text>
+<text class="l l2" x="70" y="235" fill="#89b4fa">Route:    feature (confirmed)</text>
+<text class="l l3" x="70" y="330" fill="#cdd6f4">Approve and build · Approve only · Request changes · Stop here</text>
+<text class="l l4" x="70" y="425" fill="#cdd6f4">Spec:     .ai/specs/spec-PROJ-123-&lt;slug&gt;/ (approved)</text>
+<text class="l l5" x="70" y="520" fill="#cdd6f4">Launched: ship-feature — runs in the background</text>
+<text class="l l6" x="70" y="615" fill="#a6e3a1">Done when: SHIP — gates green, acceptance re-walked</text></g>
+</svg>

@@ -4,9 +4,13 @@ Use this setup when the backend (Laravel API) and frontend (Next.js) are separat
 each with its own CI and its own `CLAUDE.md`. You get one Claude session that sees both
 repos and the contract between them.
 
-The same layout works on Codex and Cursor, which read `AGENTS.md` in each repo and in the workspace root; see [hosts.md](hosts.md). Install per repo with `install.sh --host codex|cursor --project`.
+The same layout works on Codex and Cursor, which read `AGENTS.md` in each repo and in the workspace root, not `CLAUDE.md`: save the root file as `project/AGENTS.md` there (or keep both); see [hosts.md](hosts.md). Install per repo with `install.sh --host codex|cursor --project`.
 
 ## Layout
+
+![A single run spans a backend repo and a frontend repo that share a contract.](../img/fig-6-multi-repo.svg)
+
+One run covers both repos: each repo keeps its own git history, `CLAUDE.md` and gates, and the backend and frontend share the contract between them.
 
 The examples use one backend and one frontend. For several frontends, add one folder per frontend
 (see [Several frontends](#several-frontends)).
@@ -19,11 +23,11 @@ project/                    no .git here, on purpose
 ```
 
 1. Create the parent folder and clone both repos into it (`be/` and `fe/`, or real names).
-2. Install the framework into **each repo** as usual (`./install.sh --project` inside `be/` and `fe/`,
+2. Install the framework into **each repo** as usual (`/path/to/sdd-kit/install.sh --project` from inside `be/` and `fe/`,
    or enable the plugin once). In plugin mode install the stack add-ons for both sides
    (`sdd-kit-laravel` and `sdd-kit-nextjs`, or the preset `sdd-kit-laravel-nextjs`); in file-copy mode the
    default `--stack=laravel,nextjs` stages both in each repo, and each workflow detects the stack per repo.
-3. Copy `src/templates/multi-repo/CLAUDE.md` to `project/CLAUDE.md` and fill in the placeholders.
+3. Copy the multi-repo template (`.claude/templates/multi-repo/CLAUDE.md` after a file-copy install, `share/templates/multi-repo/CLAUDE.md` in a clone of `stasmarkov/sdd-kit`) to `project/CLAUDE.md` and fill in the placeholders.
 4. Start Claude from `project/`. Run `/memory` and confirm that both `be/CLAUDE.md` and
    `fe/CLAUDE.md` show up as loaded.
 
@@ -48,18 +52,18 @@ project/
 └── admin/     Next.js admin app (dev URL http://localhost:3001)
 ```
 
-- **Per-repo stack.** Install each repo with its own stack: `./install.sh --project --stack=laravel`
+- **Per-repo stack.** Install each repo with its own stack: `/path/to/sdd-kit/install.sh --project --stack=laravel`
   in `be/`, and `--stack=nextjs` in `fe/` and `admin/`. Each workflow detects the stack per repo.
-- **Root file.** Copy `src/templates/multi-repo/CLAUDE.md`, keep one `@<repo>/CLAUDE.md` import and one
+- **Root file.** Copy the multi-repo template from step 3, keep one `@<repo>/CLAUDE.md` import and one
   layout row per frontend, and fill `<stack>`, `<repo>` and `<dev-url>`.
-- **Contract-sync.** The template lives in `src/plugins/laravel/templates/contract-sync` and
-  `install.sh` stages it at `.claude/templates/laravel/contract-sync/` for every selected add-on,
+- **Contract-sync.** The template ships in the laravel add-on (`src/plugins/laravel/templates/contract-sync` in the
+  source repo), and `install.sh` stages it at `.claude/templates/laravel/contract-sync/` for every selected add-on,
   minimal or full. Install the laravel add-on in the API repo and wire the check in CI against each frontend.
 - **Runs.** One run covers all repos when `repos` is an array with a distinct `url` per frontend:
 
   ```js
   Workflow({
-    name: "ship-feature",
+    name: "sdd-kit:ship-feature",
     args: {
       spec: "<spec id>",
       repos: [
@@ -111,7 +115,7 @@ cd be && CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir ../fe
 - Each repo's gates (tests, lint, types, build) run in that repo. A failure in one blocks the change.
 - **The spec lives in the repo that starts the change** (`be/.ai/specs/...` for most API-driven
   features). It lists every affected repo with per-repo tasks. Don't copy it into the other repo.
-- `resume_hint` in the session state (`.ai/session/spec-<id>-state.json`) records where work
+- `resume_hint` in the session state (`.ai/session/<spec-folder>-state.json`) records where work
   stopped, including which repo is next. A new session picks it up with
   `/execute-task --spec=<id> --continue`.
 - See every spec across both repos on one board from the workspace root:

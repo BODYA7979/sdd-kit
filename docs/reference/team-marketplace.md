@@ -13,7 +13,7 @@ Key names and source formats below follow the Claude Code docs: [Create a market
 This page covers Claude Code. For other hosts, see [hosts.md](hosts.md) for what each supports:
 
 - **Codex** reads `.agents/plugins/marketplace.json`, which the distribution repo ships beside the Claude marketplace. Add it with `codex plugin marketplace add <owner>/<repo>`, and have each developer approve the kit's hooks through `/hooks`.
-- **Cursor** team marketplaces need a Teams or Enterprise plan and are set up in the dashboard: Plugins & MCPs, Add Marketplace, Import from Repo. There is no CLI step for this. Without a team plan, use `install.sh --host cursor` per project.
+- **Cursor** team marketplaces need a Teams or Enterprise plan and are set up in the dashboard; the steps are in [hosts.md](hosts.md#cursor).
 
 Both hosts are an unverified preview.
 
@@ -40,8 +40,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-laravel-nextjs",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -51,8 +51,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -62,8 +62,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-laravel",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -73,8 +73,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-nextjs",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -84,8 +84,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-devenv",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -95,8 +95,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-ops",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     },
     {
@@ -107,8 +107,8 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit-design",
-        "ref": "v4.4.1",
-        "sha": "<40-char commit sha of v4.4.1>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     }
   ]
@@ -118,7 +118,7 @@ The catalog points at the kit's public distribution repository, `stasmarkov/sdd-
 Notes:
 
 - Keep each entry's `name` identical to the `name` in that plugin's own `.claude-plugin/plugin.json`; the entry name is the install id (`<name>@your-org-claude`) and the key written to `enabledPlugins`.
-- Get the commit for a tag with `git ls-remote https://github.com/stasmarkov/sdd-kit refs/tags/v4.4.1` (use the `^{}` line for annotated tags).
+- Get the commit for a tag with `git ls-remote https://github.com/stasmarkov/sdd-kit 'refs/tags/v4.6.0^{}'`; the release tags are signed (annotated), and the plain `refs/tags/v4.6.0` prints the tag object, not the commit.
 - If you fork the framework, point `repo` / `url` at your fork. A fork is the right choice when you carry local changes; otherwise reference upstream.
 - Stack add-ons are separate entries (`plugins/sdd-kit-laravel`, `plugins/sdd-kit-nextjs`, `plugins/sdd-kit-devenv`) that the preset resolves from your catalog. The preset `sdd-kit-laravel-nextjs` (`plugins/sdd-kit-laravel-nextjs`) is the first entry above: it only declares dependencies on the core and those three add-ons, so list all of them in your catalog too, pinned like the preset.
 - List only the add-ons you approve. `ios` and `drupal` can be added the same way (`path: plugins/sdd-kit-ios`, `plugins/sdd-kit-drupal`).
@@ -274,7 +274,7 @@ Recommended policy:
 
 1. **Pin every entry** to a release tag plus its commit `sha`. Never point entries at a branch (`main`) in the team catalog.
 2. **Upgrade through a pull request to the marketplace repo.** The PR bumps `ref` and `sha` for the plugins being upgraded and links the framework's CHANGELOG for that range.
-3. **Gate the PR on evidence.** Before merging, run the framework's eval suite at the new version (see evals.md): median of at least 5 runs per case, compared against the current pinned version and the no-plugin baseline. A lower median blocks the upgrade until explained.
+3. **Gate the PR on evidence.** Before merging, run the framework's eval suite at the new version (see `docs/evals.md`): median of at least 5 runs per case, compared against the current pinned version and the no-plugin baseline. A lower median blocks the upgrade until explained.
 4. **Pilot first.** For larger upgrades, run two marketplaces — e.g. `your-org-claude-latest` (new ref) for a pilot group and `your-org-claude` (current ref) for everyone else — and assign them per group with separate endpoint-managed settings. Promote by moving the stable catalog to the new ref.
 5. **Upgrade core and add-ons together.** The add-ons are released from the same repository and version; keep their `ref` equal to the core's.
 6. **Rerun evals on every model release**, not only framework releases: a model change can regress behavior under an unchanged pin.

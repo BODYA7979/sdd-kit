@@ -2,11 +2,11 @@
 
 What to type for each kind of work in SDD Kit, and what you get back.
 
-See the routes used on one project in the [Hireboard worked example](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/examples/job-board/README.md).
+See the routes used on one project in the [Hireboard worked example](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/examples/job-board/README.md).
 
-Start with `/sdd` unless you already know you want a specific skill. It classifies the request, confirms the route with you, collects every input up front, and launches one fixed pipeline. The route tree itself is in the [README](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/README.md); this page shows each route in practice.
+Start with `/sdd` unless you already know you want a specific skill. It classifies the request, confirms the route with you, collects every input up front, and launches one fixed pipeline. The route tree itself is in the [README](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/README.md); this page shows each route in practice.
 
-Skill names below are bare (`/sdd`, `/write-spec`), and you type them bare in both install modes. In plugin mode the namespaced form (`/sdd-kit:sdd`, `/sdd-kit-ops:deploy`) is needed only when another skill of the same name shadows the kit's. The full lists are in [skill index](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/skills.md) and [agent index](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/agents.md).
+Skill names below are bare (`/sdd`, `/write-spec`); when a prefix is needed is in [Namespacing](INSTALLATION.md#namespacing). The full lists are in [skill index](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/skills.md) and [agent index](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/agents.md).
 
 | Kind of work | Type | Runs |
 |---|---|---|
@@ -17,7 +17,7 @@ Skill names below are bare (`/sdd`, `/write-spec`), and you type them bare in bo
 | [New app](#5-new-app) | `/product-brief "<idea>"`, then `/sdd "new <app>"` | brief + backlog → `greenfield-build` |
 | [Small change](#6-small-change) | `/simple-task "<change>"` | one context, no spec |
 | [Plan, then build task by task](#7-plan-interactively-build-task-by-task) | `/write-spec`, `/execute-task` | interactive |
-| [API and schema design](#8-api-and-schema-design) | `/design-api`, `/design-schema`, `/migrate-db` | interactive |
+| [API and schema design](#8-api-and-schema-design) | `/design-api`, `/design-schema`, `/migrate-db` (stack add-on) | interactive |
 | [Review before merge, PR, and lessons](#9-review-before-merge) | `/deep-review` → `/open-pr` → `/learn` | verdict, linked PRs, a guard |
 | [Security and dependencies](#10-security-and-dependencies) | `/security-scan`, `/upgrade-deps`, `security-audit` workflow | interactive; the audit runs in the background |
 | [Split backend/frontend repos](#11-split-backend-and-frontend-repos) | `/sdd` or `Workflow({ ..., repos })` | any workflow |
@@ -25,6 +25,7 @@ Skill names below are bare (`/sdd`, `/write-spec`), and you type them bare in bo
 | [Deploy, incidents, UI design](#13-add-ons-ops-and-design) | `/deploy`, `/incident`, `/design-ui` | add-on plugins |
 | [Recurring checks](#14-recurring-checks-with-routines) | `/schedule` | report-only routines in the cloud |
 | [Red CI](#15-red-ci) | `/fix-ci <PR>` | restore the gates without weakening them |
+| [Tidy and name docs](#16-tidy-and-name-docs) | `/doc-hygiene --audit` | report-only, applies approved fixes |
 
 ---
 
@@ -45,20 +46,20 @@ Skill names below are bare (`/sdd`, `/write-spec`), and you type them bare in bo
 - `/write-spec` sizes the work (XS gets no spec and goes to `/simple-task`), investigates, asks clarifying questions, and writes a `status: draft` spec. A fresh-context clarity gate records hidden assumptions as open questions.
 - You resolve open questions, then choose **Approve and build**, **Approve only**, **Request changes**, or **Stop here**. Approval writes `approved_by` and `approved_at` into the spec frontmatter.
 - On **Approve and build**, `ship-feature` runs in the background against the approved spec:
-  `Detect → Investigate → Spec → Prepare → Build → Gates → Converge → Visual → Review → Fix → Acceptance → Docs → TestPlan → Close → Report`
+  `Detect → Investigate → Spec → Rules → Clarify → Prepare → Build → Gates → Converge → Visual → Review → Fix → Acceptance → Docs → TestPlan → Close → Report` (Clarify runs only on a spec the run wrote itself)
 - Prepare leaves a protected branch (`main`, `master`, `develop`, `release/*`, the `origin/HEAD` target or a detached HEAD) for `feature/<KEY>-<slug>` in each repo and marks the spec in progress. `Manual:` tasks go to the manual test plan, and an open `Gate:` task stops the run until its owner ticks it.
-- Converge audits code against the spec and rebuilds gaps (two rounds at most). Visual checks the UI at desktop and mobile widths with the built-in Playwright MCP server (headless) when you gave a dev URL, falls back to Claude in Chrome, and reports "not run" when no browser is available. Review is an adversarial panel: each finding gets two verifier votes and a tie-break only when they split, and a design finding needs a named convention and a file and line.
+- Converge audits code against the spec and rebuilds gaps (two rounds at most). Visual checks the UI at desktop and mobile widths with the built-in Playwright MCP server (headless) when you gave a dev URL, falls back to Claude in Chrome, and reports "not run" when no browser is available. Review is an adversarial panel: each finding gets two verifier votes (one for a minor design finding) and a tie-break only when they split, and a design finding needs a named convention and a file and line.
 - Fix sends the confirmed critical and major findings (and trivial minor ones) to the stack's specialist, re-runs the gates on the changed files and re-verifies the fixed findings, for two rounds at most. The report records the stop reason, the ids fixed and those remaining, and a per-phase cost table (agents per phase, and tokens when the run has a token budget).
 
 **You get:**
 
 - `.ai/specs/spec-PROJ-123-<slug>/` with `spec-lite.md`, `tasks.md` (ticked), and `manual-test.md` for a human to walk through.
 - Code and tests in your repo(s), updated docs, and a ship report.
-- Verdict: `SHIP` (every code task built, gates green, the converge audit returned with no gaps left, no critical or major finding left after Fix, acceptance resolved; an acceptance pass that returns nothing after a build is not resolved) or `FIX-FIRST` / `BLOCKED` with the blockers listed. The workflow computes the verdict from these facts and returns it as `recommendation`.
+- Verdict: `SHIP` when every check in the report's Assurance table passes: every code task built, gates green, the converge audit returned with no gaps left, no critical or major finding left after Fix, acceptance resolved (an acceptance pass that returns nothing after a build is not resolved), no repo warning, the security review run, and the visual check, E2E test and second review passing when they ran. Otherwise `FIX-FIRST`, or `BLOCKED` for an untrusted stack manifest, with the blockers listed. The workflow computes the verdict from these facts and returns it as `recommendation`.
 
 Watch the spec's status with `/spec-board` (or `npx github:stasmarkov/sdd-kit spec-board --serve` without Claude Code).
 
-Spec format, sizes (XS/S/M/L), and acceptance-criteria style: [specification-system.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/specification-system.md).
+Spec format, sizes (XS/S/M/L), and acceptance-criteria style: [specification-system.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/specification-system.md).
 
 ## 2. Bug
 
@@ -85,7 +86,7 @@ Verdict:
 
 - `FIXED`: regression test green, guards green, gates green, original symptom gone.
 - `NOT-RESOLVED`: anything short of that.
-- `NEEDS-INFO`: the bug could not be reproduced. The report says what information or access is missing.
+- `NEEDS-INFO`: the bug could not be reproduced, or its root cause could not be confirmed. The report says what information or access is missing.
 
 ## 3. Technology decision
 
@@ -154,13 +155,13 @@ Verdict:
 - Project conventions are loaded as a constitution; the architecture is checked against it.
 - It scaffolds the repo and CI, then builds **one** vertical slice TDD-first.
 
-**You get:** a scaffold with CI, one working slice, and handoff docs: `docs/getting-started.md`, `docs/context/architecture.md` and one ADR under `docs/adr/`, plus the manual test plan under `.ai/reports/`. The slice is marked `shipped` in `backlog.md` and the next slices are added to it. Verdict: `SHIP-SLICE`, `FIX-FIRST`, or `BLOCKED` (target was not empty). Build later slices with their `Run:` line (scenario 1). Feedback from a demo or sprint review goes back into the backlog with `/product-brief --intake "<notes>"`.
+**You get:** a scaffold with CI, one working slice, and handoff docs: `docs/getting-started.md`, `docs/context/architecture.md` and one ADR under `docs/adr/`, plus the manual test plan under `.ai/reports/`. On `SHIP-SLICE` the slice is marked `shipped` in `backlog.md` (otherwise `approved`), and the next slices are added to it. Verdict: `SHIP-SLICE`, `FIX-FIRST`, or `BLOCKED` (target was not empty). Build later slices with their `Run:` line (scenario 1). Feedback from a demo or sprint review goes back into the backlog with `/product-brief --intake "<notes>"`.
 
-Supported stacks come from the registry in [src/workflows/lib/stacks.js](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/workflows/lib/stacks.js).
+Supported stacks come from the registry in [src/workflows/lib/stacks.js](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/workflows/lib/stacks.js).
 
 ## 6. Small change
 
-**When:** a clear change touching about five files or fewer, with no design choice and no behavior contract at risk. `/sdd` routes a request here as `trivial` only when it touches about three files; anything bigger gets a spec.
+**When:** a clear change touching about three files or fewer (more only for a `--rename`), with no design choice and no behavior contract at risk. `/sdd` routes a request here as `trivial` only when it touches about three files; anything bigger gets a spec.
 
 **Type:**
 
@@ -176,7 +177,7 @@ Supported stacks come from the registry in [src/workflows/lib/stacks.js](https:/
 - Investigates, implements, and verifies in a single context window. No spec.
 - Suggests escalating to `/write-spec` when the change exceeds its complexity thresholds (`--force` to proceed anyway).
 
-**You get:** the diff, gate results, and a task log in `.ai/tasks/TASK-<NNNN>-<slug>.md` that `--continue` resumes from.
+**You get:** the diff, gate results, and, for a task beyond a trivial one-file fix, a task log in `.ai/tasks/TASK-<NNNN>-<slug>.md` that `--continue` resumes from.
 
 ## 7. Plan interactively, build task by task
 
@@ -198,7 +199,7 @@ Supported stacks come from the registry in [src/workflows/lib/stacks.js](https:/
 **What happens:**
 
 - `/write-spec` produces the same draft spec as scenario 1. `--background` runs `create-spec` instead (`Detect → Classify → Research → Synthesize → Document → Clarify`): parallel codebase and web research, worth it for L-size or unfamiliar areas.
-- Approve the spec through `/sdd spec-PROJ-123-<slug>` (or by editing its frontmatter yourself), then build.
+- Approve the spec through `/sdd spec-PROJ-123-<slug>` (choose *Approve only*), then build.
 - `/execute-task` runs one task at a time with TDD and verification gates, ticking `tasks.md` and saving state in `.ai/session/` so the next session picks up where you left off.
 
 **You get:** the spec folder, per-task verification reports in `.ai/verification/<spec-folder>/`, and code built one reviewed step at a time. Watch progress with `/progress` or `/spec-board` (or `npx github:stasmarkov/sdd-kit spec-board --serve`). `--spec` accepts a folder name, ticket key, timestamp id, or legacy number.
@@ -319,7 +320,7 @@ Workflow({
 
 **What happens:** Detect identifies each repo's stack and gate commands, Build picks the specialist agent per repo, and Gates run per repo. The same `repos` argument works for `fix-bug`, `create-spec`, `qa-and-docs`, `tech-research`, and `greenfield-build`.
 
-**You get:** the same outputs as the single-repo route, with per-repo gate results and a warning for any repo with untracked (WIP) files.
+**You get:** the same outputs as the single-repo route, with per-repo gate results and a warning, which blocks `SHIP`, for any repo that is not a git work tree with committed files.
 
 With several frontends, pass `repos` as an array with a distinct `url` per frontend. Each frontend gets its own browser pass, one after another (they share one browser), and Visual skips a frontend whose UI files did not change:
 
@@ -339,17 +340,17 @@ Workflow({
 
 Or run once per frontend with `{ repos: { backend: "be", frontend: "fe" }, url }`.
 
-Layout, the parent-folder `CLAUDE.md`, contract rules, and merge order: [multi-repo.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/multi-repo.md).
+Layout, the parent-folder `CLAUDE.md`, contract rules, and merge order: [multi-repo.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/multi-repo.md).
 
 ## 12. Overnight headless codebase review
 
 **When:** you want a full adversarially validated review of an existing codebase without sitting in a session.
 
-The pipeline runs `claude -p` from a plain terminal (not from inside Claude Code). Setup, configuration, and phases: [scripts/review/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/scripts/review/README.md).
+The pipeline runs `claude -p` from a plain terminal (not from inside Claude Code). Setup, configuration, and phases: [scripts/review/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/scripts/review/README.md).
 
 ## 13. Add-ons: ops and design
 
-These skills ship in optional add-on plugins, not in the core `sdd-kit` (as do stack skills, which `--stack` selects). Install the add-on first: `./install.sh --project --with=ops,design`, or enable `sdd-kit-ops` / `sdd-kit-design` in plugin mode ([plugin-mode.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/plugin-mode.md)).
+These skills ship in optional add-on plugins, not in the core `sdd-kit` (as do stack skills, which `--stack` selects). Install the add-on first: `./install.sh --project --with=ops,design`, or enable `sdd-kit-ops` / `sdd-kit-design` in plugin mode ([plugin-mode.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/plugin-mode.md)).
 
 **Ops (`sdd-kit-ops`):**
 
@@ -405,11 +406,11 @@ Routines run without you, so keep them report-only; act on findings through `/sd
 /fix-ci local "<types gate command>"
 ```
 
-The CI provider comes from the `origin` host: GitHub through `gh`, GitLab through `glab`, and Bitbucket Pipelines through read-only API calls that need `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` (or `BITBUCKET_ACCESS_TOKEN`) in your environment ([INSTALLATION.md](INSTALLATION.md#recommended-settings)). Without them, paste the failing step's log or use `/fix-ci local`.
+The CI provider comes from the `origin` host: GitHub through `gh`, GitLab through `glab`, and Bitbucket Pipelines through read-only API calls that need `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN` (or `BITBUCKET_ACCESS_TOKEN`) in your environment ([CI logs for /fix-ci](CONFIGURE.md#ci-logs-for-fix-ci)). Without them, paste the failing step's log or use `/fix-ci local`.
 
 **What happens:**
 
-- It reads the failing job's log (GitHub Actions, GitLab CI or Bitbucket Pipelines), reproduces the failure locally with CI's exact command, and classifies it (code, flaky test, tooling drift, environment, contract sync).
+- It reads the failing job's log (GitHub Actions, GitLab CI or Bitbucket Pipelines), reproduces the failure locally with CI's exact command, and classifies it (a gate kind such as lint or test, install or lockfile, contract sync, audit, CI config or containers, coverage), and checks separately whether the failure is flaky.
 - It fixes the cause, never the gate. Baselines, `@ts-ignore`, skipped tests, `continue-on-error`, `allow_failure`, and lowered thresholds are blocked unless you approve a specific exception, which is listed under *Gate exceptions* in the report.
 - It re-runs the failing gate and the full gate set, and checks its own diff for any weakening. It does not commit or push.
 - A failing test that shows the product is actually wrong goes back to `/sdd` as a bug.
@@ -428,13 +429,29 @@ Ask for a doc and `doc-hygiene` checks for an existing one, picks the folder and
 
 It proposes keep, rename/move, merge, archive or delete for each doc with the evidence, saves a report under `.ai/reports/`, and applies only what you approve. Bare `/doc-hygiene` checks the docs you changed; `/doc-hygiene --init` writes `docs/conventions.md` as a starting point for your own rules.
 
+## Commands outside the /sdd flow
+
+`/sdd` starts the work and the after-`/sdd` set (`/progress`, `/spec-board`, `/run-tests`, `/deep-review`, `/open-pr`, `/learn`) continues, checks and finishes it. These cover the rest.
+
+| Task | Command |
+|------|---------|
+| Small change without ceremony | `/simple-task "add a created_at column to the export"` |
+| Start an approved spec task by task | `/execute-task --spec=PROJ-123` |
+| CI is red on a PR | `/fix-ci 482` |
+| Fold feedback into the backlog | `/product-brief --intake "<sprint review notes>"` |
+| Frontend and journey tests | `/run-tests --frontend`, `/run-tests --e2e "AC-2:"` |
+| Review a branch like CI does | `/deep-review --depth=standard --branch=<branch> --base=main` |
+| Project health snapshot | `/progress --health` |
+| Board snapshot to attach to a ticket | `/spec-board --out spec-board.html` |
+| Pin models for a reproducible team run | `args: { models: { deep: "<full model id>" } }` (current IDs: [effort-guidelines.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/effort-guidelines.md)) |
+
 ## Running workflows directly
 
 There are three ways to start a background workflow:
 
 1. **`/sdd`** (preferred). It confirms the route, collects inputs, and never builds an unapproved spec.
 2. **Plain English containing the word "workflow"**, e.g. "run the fix-bug workflow for the refund 500". Claude only launches a background workflow when you explicitly opt in like this.
-3. **A direct call**, `Workflow({ name: "sdd-kit:<name>", args })`. A file-copy install registers the bare name, so when the call fails with "not found", retry with the bare `<name>` ([workflow name rule](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/SKILL.md#workflow-names)). Each workflow is also runnable as a skill: `/ship-feature`, `/fix-bug`, `/qa-and-docs`, `/tech-research`, `/greenfield-build`, `/create-spec`, `/security-audit` (the audit workflow opens in guidance mode on hosts where it is also a skill).
+3. **A direct call**, `Workflow({ name: "sdd-kit:<name>", args })`. A file-copy install registers the bare name, so when the call fails with "not found", retry with the bare `<name>` ([workflow name rule](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md#workflow-names)). Each workflow is also runnable as a skill: `/ship-feature`, `/fix-bug`, `/qa-and-docs`, `/tech-research`, `/greenfield-build`, `/create-spec`, `/security-audit` (on a host where `/security-audit` resolves to the vendored skill of that name, it answers in guidance mode; use `/sdd` or `Workflow()` for the full audit).
 
 Watch running workflows with `/workflows`.
 
@@ -447,7 +464,7 @@ workflow_submit({ id, jobId, claim, output })
 workflow_resume({ id, workspace })           // after a restart
 ```
 
-The tool contract, run state and resume rules are in [workflow-bridge.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/workflow-bridge.md).
+The tool contract, run state and resume rules are in [workflow-bridge.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/workflow-bridge.md).
 
 ```js
 // Build an approved spec. ship-feature refuses draft specs.
@@ -480,7 +497,7 @@ To build an existing spec, pass `{ spec: "<ref>" }` (folder name, ticket key, ti
 
 A phase that returns nothing never leaves a run at SHIP, FIXED or SHIP-SLICE: its check is recorded as unavailable in the `assurance` table and the verdict drops to FIX-FIRST or NOT-RESOLVED.
 
-Every workflow accepts `args.models` to pin a model per tier (`deep`, `standard`, `light`) for one run, and `maxAgents` (agent cap). ship-feature, fix-bug and greenfield-build also accept `maxFindings` (findings kept per review dimension, 1 to 50, default 8) and, in ship-feature, `profile` (`'quick'` or `'standard'`) to bound its cost. Which tier each phase uses, and when to override it, is in [effort-guidelines.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/reference/effort-guidelines.md).
+Every workflow accepts `args.models` to pin a model per tier (`deep`, `standard`, `light`) for one run, and `maxAgents` (agent cap). ship-feature, fix-bug and greenfield-build also accept `maxFindings` (findings kept per review dimension, 1 to 50, default 8) and, in ship-feature, `profile` (`'quick'` or `'standard'`) to bound its cost. Which tier each phase uses, and when to override it, is in [effort-guidelines.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/reference/effort-guidelines.md).
 
 ### When a run stops
 

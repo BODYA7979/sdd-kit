@@ -3,7 +3,7 @@
 
 Next.js add-on: nextjs-frontend-dev agent, Next.js, TypeScript and Tailwind skills, path-scoped rules and the Next.js and Nuxt stack manifests.
 
-- Version: 4.4.1
+- Version: 4.6.0
 - Keywords: nextjs, react, typescript, tailwind
 
 ## Install
@@ -15,5 +15,5 @@ Next.js add-on: nextjs-frontend-dev agent, Next.js, TypeScript and Tailwind skil
 
 ## Learn more
 
-- [Interactive guide](https://stasmarkov.github.io/sdd-kit/)
-- [Worked example: Hireboard](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/examples/job-board/README.md)
+- [Docs site](https://stasmarkov.github.io/sdd-kit/)
+- [Worked example: Hireboard](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/examples/job-board/README.md)

@@ -7,8 +7,8 @@ So far every change has started from a spec. This one starts from a defect, and 
 Reference pages, so this chapter doesn't repeat them:
 
 - [USAGE-EXAMPLES.md, section 2 "Bug"](../../reference/usage-examples.md#2-bug): the general flow
-- [`/sdd` route reference: fix-bug](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/references/fix-bug.md): args, phases, outputs, done-when
-- [`src/workflows/fix-bug.js`](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/workflows/fix-bug.js): the workflow source
+- [`/sdd` route reference: fix-bug](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/fix-bug.md): args, phases, outputs, done-when
+- [`src/workflows/fix-bug.js`](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/workflows/fix-bug.js): the workflow source
 
 | | |
 |---|---|
@@ -19,7 +19,7 @@ Reference pages, so this chapter doesn't repeat them:
 | Date | 2026-10-30 |
 | Artifact | [`artifacts/api/tests/Feature/Jobs/ClosedJobPostingVisibilityTest.php`](artifacts/api/tests/Feature/Jobs/ClosedJobPostingVisibilityTest.php) |
 
-> Command names below are bare (`/sdd`). In plugin mode they are namespaced (`/sdd-kit:sdd`). See [chapter 01](01-workspace-and-install.md).
+> Command names below are bare (`/sdd`) and work as typed in both install modes. The `Workflow()` call uses the plugin-mode name `sdd-kit:fix-bug`; a file-copy install registers the bare `fix-bug`. See [chapter 01](01-workspace-and-install.md).
 
 ---
 
@@ -116,7 +116,7 @@ the diff, gate results and a manual test plan.
 
 ```js
 Workflow({
-  name: "fix-bug",
+  name: "sdd-kit:fix-bug",
   args: {
     bug: "HIRE-9: Closed job postings still open by direct link. Steps: as a guest open /jobs/<id of 'Legacy PHP Maintainer' at Acme Robotics, status closed>. Expected: the not-found page (API 404 job_not_found). Actual: the job detail renders with an Apply button, and applying shows 'This job is no longer accepting applications'.",
     mustNotChange: [
@@ -136,7 +136,8 @@ Route:     bug (confirmed)
 Ticket:    HIRE-9 (no tracker — link-back skipped)
 Launched:  fix-bug — runs in the background; watch with /workflows
 Done when: verdict FIXED — regression test red → green, guard tests green,
-           gates green, original report re-walked
+           gates green, original report re-walked, securityReview.ran true,
+           no confirmed critical or major review finding, every Assurance entry passing
 ```
 
 Keep `php artisan serve --port=8000` (in `api/`) and `npm run dev` (in `web/`) running. The Reproduce and Acceptance phases use them.
@@ -146,10 +147,10 @@ Keep `php artisan serve --port=8000` (in `api/`) and `npm run dev` (in `web/`) r
 The phase list comes from `meta.phases` in `src/workflows/fix-bug.js`:
 
 ```text
-Detect → Reproduce → RootCause → RegressionTest → Fix → Gates → Acceptance → Report
+Detect → Reproduce → RootCause → RegressionTest → Fix → Gates → Review → Acceptance → Docs → Report
 ```
 
-Each phase runs on a pinned model tier. Reproduce, RootCause, Acceptance and Report use the deep tier, and the rest use the standard tier (see [docs/effort-guidelines.md](../../reference/effort-guidelines.md)). All output below is **simulated and abridged**.
+Each phase runs on a pinned model tier. Reproduce, RootCause, Review and Acceptance use the deep tier; Detect, RegressionTest, Fix, Gates, the review's verifier votes, Docs and Report use the standard tier (see [docs/effort-guidelines.md](../../reference/effort-guidelines.md)). All output below is **simulated and abridged**.
 
 ### Detect
 
@@ -157,7 +158,7 @@ Each phase runs on a pinned model tier. Reproduce, RootCause, Acceptance and Rep
 Detect: backend:laravel@api, frontend:nextjs@web (cross-repo)
 ```
 
-Both repos are git work trees with commits, so the Detect phase raises no WIP warning. That matters: any repo warning forces the verdict to `NOT-RESOLVED`, even when the fix itself works. Gate commands come from the kit's STACKS registry: Pint, PHPStan and `php artisan test` for `api`, and `npm run lint`, `npx tsc --noEmit` and the test script for `web`. Each repo also gets a debug-statement scan.
+Both repos are git work trees with commits, so the Detect phase raises no WIP warning. That matters: any repo warning forces the verdict to `NOT-RESOLVED`, even when the fix itself works. Gate commands come from the kit's STACKS registry: Pint, PHPStan, `php artisan test` and `composer audit` for `api`, and `npm run lint`, `npx tsc --noEmit`, `npx next build`, `npx vitest run` and `npm audit` for `web`. Each repo also gets a debug-statement scan.
 
 ### Reproduce
 
@@ -292,13 +293,17 @@ Fix: regression test green — 4 file(s) touched
 
 The four files are the three above plus the test file the RegressionTest phase committed. `changedFiles` lists both.
 
-**Why the tests are immutable.** If the fixer could edit the test, the cheapest way to "go green" would be to change the test, for example by asserting 200 or deleting the draft case. The regression test is the only independent definition of "fixed", and the guard tests are the only definition of "nothing else broke". Both were committed *before* the fixer started, so any edit shows up in `git diff`. Nothing in the pipeline re-checks the test files after the fix: the Acceptance phase diffs the fix only for Must-NOT-change behavior. So run `git diff --stat -- tests/` yourself:
+**Why the tests are immutable.** If the fixer could edit the test, the cheapest way to "go green" would be to change the test, for example by asserting 200 or deleting the draft case. The regression test is the only independent definition of "fixed", and the guard tests are the only definition of "nothing else broke". Both were committed *before* the fixer started, and after Acceptance the workflow runs `git diff --quiet 3f8a2c1 -- <test paths>` against that checkpoint. Any change to a committed test path fails the run:
 
-```bash
-git -C ~/work/hireboard/api diff --stat -- tests/    # expect no output
+```text
+Checkpoint: regression test unchanged since 3f8a2c1
 ```
 
-Be clear about what this guarantee is: immutability comes from an instruction plus a committed checkpoint, not from a file lock. That's why the `git diff` check is worth the few seconds.
+Be clear about what this guarantee is: an instruction plus a checked checkpoint, not a file lock. The check covers the tracked test paths of the checkpoint only, so a new, untracked test file is not part of it. A quick look of your own covers both:
+
+```bash
+git -C ~/work/hireboard/api status --short -- tests/    # expect no output
+```
 
 ### Gates
 
@@ -306,14 +311,25 @@ Be clear about what this guarantee is: immutability comes from an instruction pl
 api   Pint            pass
 api   PHPStan         pass
 api   Pest/PHPUnit    pass   (full suite, including SearchJobPostingsTest for MNC-5)
+api   composer audit  pass
 api   Debug scan      pass
 web   ESLint          pass
 web   tsc             pass
-web   tests           pass   (vitest run)
+web   Build           pass
+web   Vitest          pass
+web   package audit   pass
 web   Debug scan      pass
 ```
 
 Gates run in every detected repo, not just the one that changed. The web gates pass trivially here, since nothing in `web/` changed. If a gate fails, the workflow runs up to three auto-fix rounds. The fixer in those rounds may change code, but not gate config, the regression test, or the guards.
+
+### Review
+
+Two reviewers, correctness and security, read the fix diff. Every finding gets two verifier votes that try to refute it, and a confirmed critical or major finding gets one fix round before the verdict. The fix touches a contract, a repository and a service, none of the stack's risk areas, so the deep security pass is skipped. The security reviewer still ran, which is what `securityReview.ran` records.
+
+```text
+Review: 0 confirmed finding(s)
+```
 
 ### Acceptance: the original report, re-walked
 
@@ -337,6 +353,14 @@ Acceptance: RESOLVED
 
 The web side needed no change. `app/jobs/[id]/page.tsx` (chapter 02) already calls `notFound()` when `getJob()` returns `null`, which it does on any 404. The frontend was correct all along and just never received a 404.
 
+### Docs
+
+```text
+Docs: skipped — no documented kind of change in the fixed files.
+```
+
+The Docs phase updates only the existing docs that describe a behavior the fix changed. The fix touches no route file and no migration, so no doc kind applies.
+
 ### Report: verdict and manual test plan
 
 ```markdown
@@ -356,9 +380,17 @@ committed in 3f8a2c1 before the fix.
 MNC-1..MNC-4 (reporter) and MNC-5 (RootCause): each guard green, each behavior identical.
 
 ## Quality gates
-api: Pint, PHPStan, Pest, debug scan — pass. web: ESLint, tsc, vitest, debug scan — pass.
+api: Pint, PHPStan, Pest, composer audit, debug scan — pass. web: ESLint, tsc, Build, Vitest,
+package audit, debug scan — pass.
+
+## Review
+Correctness and security reviewers: 0 confirmed findings. Deep security pass skipped: no risk area touched.
+
+## Docs
+Skipped: no existing doc describes a behavior this fix changed.
 
 ## Manual test plan
+Saved as api/.ai/reports/test-plan-hire-9-20261030-1450.md.
 Preconditions: `php artisan migrate:fresh --seed` (local), API on :8000, web on :3000.
 1. Guest: open http://localhost:3000/jobs/<id of "Legacy PHP Maintainer"> → the not-found page, no Apply link.
 2. Guest: `curl -s localhost:8000/api/v1/jobs/<same id>` → 404, "code": "job_not_found".
@@ -370,11 +402,22 @@ Preconditions: `php artisan migrate:fresh --seed` (local), API on :8000, web on 
    to "Legacy PHP Maintainer" with job status closed (if the seed has none, create one in tinker first). (MNC-4)
 Rollback: revert the fix commit; the regression tests go red again.
 
+## Prevention
+Class: a public lookup that ignores the posting's status. Guard: an architecture test in
+tests/Feature/Jobs/ that fails when a public jobs controller resolves postings through
+findById(). Run /learn with this Prevention item to add the guard.
+
 ## Recommendation
 FIXED
+
+Next: /open-pr --report=api/.ai/reports/fix-HIRE-9-20261030-1452.md, then /learn <the Prevention item>
 ```
 
-The report is part of the workflow's return value (`recommendation`, `mustNotChange`, `acceptance`, `gatesPassed`, `changedFiles`, `manualTestPlan`, `report`). It isn't written as a committed file. The test-plan agent *may* also save the plan into `api/docs/` or `api/.ai/` when those folders exist. Paste the report into the PR description.
+```text
+Report saved: api/.ai/reports/fix-HIRE-9-20261030-1452.md
+```
+
+The workflow saves the report in the fixed repo as `.ai/reports/fix-HIRE-9-<timestamp>.md` and the manual test plan as `.ai/reports/test-plan-hire-9-<timestamp>.md`. The return value carries the same facts (`recommendation`, `mustNotChange`, `acceptance`, `gatesPassed`, `changedFiles`, `manualTestPlan`, `reportPath`, `next`). The saved report is what `/open-pr --report` reads to build the PR body.
 
 ## 5. The other two verdicts
 
@@ -397,8 +440,10 @@ git add app/Contracts/JobPostingRepositoryInterface.php app/Repositories/JobPost
 git commit -m "fix(jobs): only open postings resolve on job detail (HIRE-9)"
 git push -u origin fix/HIRE-9-closed-job-visibility
 gh pr create --base main --title "HIRE-9: closed job postings still open by direct link" \
-  --body-file /tmp/hire-9-report.md      # the fix-bug report from section 4
+  --body-file .ai/reports/fix-HIRE-9-20261030-1452.md      # the saved fix-bug report
 ```
+
+`/open-pr --report=.ai/reports/fix-HIRE-9-20261030-1452.md` does the same from the report, with the push and `gh pr create` commands shown before it runs them. The report's Next line also suggests `/learn` with the Prevention item.
 
 Push the branch only after the fix commit. The test-only checkpoint is red on its own, and CI would flag it.
 

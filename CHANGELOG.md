@@ -7,6 +7,49 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-11-29
+
+The interactive guide is retired: the VitePress docs site is the whole site, from the root page down, and every old link still lands on the right page.
+
+### Changed behaviour
+
+- **VitePress home at the site root.** `https://stasmarkov.github.io/sdd-kit/` opens the docs home (hero, feature cards, How it works) instead of the hand-built guide. `docs-home.html` and `reference/index.html` forward to the root.
+- **Adopt page on the docs site.** `adopt.html` keeps its URL and is now a regular docs page built from `docs/adoption/launch-recipe.md`, with sidebar, outline and search. A link from the recipe to a source-only file fails the build.
+- **Example spec board page.** `examples/spec-board.html` embeds the Hireboard board and follows the site's light and dark theme; `example-board.html` still opens on its own.
+- **Add tools folded into the docs.** The kit-reviewed skills and plugins, the "Anything else" how-to and an enable command per optional MCP server now live in `SKILLS-AND-PLUGINS.md` and `MCP-SERVERS.md`, checked against the manifests by a drift test (missing entries, missing commands, literal secrets).
+- **Old links keep working.** Old guide hashes on the root (`#install`, `#example/04`, `#skill/<name>`, `#help`, and the rest) forward to their new pages; the `field-guide.html`, `flow-map.html` and `terminal.html` stubs keep their hash maps; unknown or hostile hashes stay on the home page.
+- **`guide` command.** `npx github:stasmarkov/sdd-kit guide` describes and opens the docs site; `guide board` opens the example board.
+
+### Removed
+
+- The guide page and its scripts and data (`index.html`, `guide.js`, `guide-data.js`, `host-data.js`, `adopt.html`, `adopt.js`, `adopt-data.js`, `third-party-data.js`, `catalog.js`, `example-data.js`), the generators `gen-guide-adopt.mjs` and `gen-guide-third-party.mjs`, and verify Checks 5c2, 5c3 and 5d. The published `.js` and `.css` paths hold one-line placeholders, so every published path still resolves.
+
+## [4.5.0] - 2026-11-27
+
+A new docs site: VitePress with sidebar, search and dark mode, essential-first pages (Install, Configure, Skills and plugins, MCP servers, Troubleshooting), rare topics in Advanced, blueprint figures and animated terminal recordings, and every page reviewed against the code.
+
+### Changed behaviour
+
+- **Docs site on VitePress.** The distribution repo's `docs/` is now built from the `site/` package (VitePress, pinned to an exact 1.x release) with a top navigation, a sidebar, local search and a per-page outline, on the same Pages URL. The interactive guide pages (guide, Adopt, Add tools, the Hireboard board) are served unchanged and linked from the navigation, every previously published `.html` path still resolves (moved pages get a meta-refresh stub), and a dead internal link fails the build. `npx github:stasmarkov/sdd-kit guide` now serves the built site from a local static server on `127.0.0.1` (from a source checkout: `site/.vitepress/dist`), or opens the Pages URL when no built site is present, instead of opening files over `file://`.
+- **Essential-first docs.** `INSTALLATION.md` is cut to installing, one scopes table (user, project, local; plugin and file copy) and upgrading to the current major; rare topics moved to Advanced pages and the old sections keep a one-line stub so their anchors resolve.
+
+### Added
+
+- **Essential guides.** `src/docs/` gains `CONFIGURE.md` (settings files, hooks, agent cap and effort, permissions, unattended runs and auto mode, stack trust, CI logs), `SKILLS-AND-PLUGINS.md` (pinned third-party skills and plugins), `MCP-SERVERS.md` (the MCP home: default and optional servers, the add-on ones included) and `TROUBLESHOOTING.md` (messages and fixes). File-copy installs copy them into `.claude/docs/`.
+- **Docs figures.** `src/docs/img/` holds six hand-written SVG blueprint figures (routing, the feature pipeline, install scopes, MCP servers, the bug pipeline and multi-repo) and four terminal recordings (install, a feature, a bug, upgrade), placed on their pages with alt text; file-copy installs copy them into `.claude/docs/img/`. On the site each image carries its size, so the page does not shift while it loads, and loads lazily.
+- **Image style rules.** `AGENTS.md` docs rules and an addendum to ADR-0006 name the blueprint-figure and terminal-recording styles, their home `src/docs/img/`, and when a new image is warranted.
+- **Advanced pages.** `docs/advanced/` holds building from source and what the installer does, mixing plugin and file-copy installs, and upgrading from 1.x and 2.x. The docs home is `docs/docs-home.md`.
+- `verify.sh` builds the docs site once (Check 5c4) and lays it over one dist tree that `check-dist.sh` validates; `build.sh` and the tests reuse that build. Without `site/node_modules` it prints a skip line, and the release (`SDD_KIT_REQUIRE_SITE=1`) fails instead.
+- `check-dist.sh` names the published `.html` pages it could not check in a tree built without the docs site, in one skip line; with the new `--require-site`, which the release passes, each one fails.
+
+### Fixed
+
+- `sdd-kit guide` rejects request paths with a NUL byte instead of crashing, refuses paths that leave the served folder, and sends `nosniff` with every file.
+- `install.sh --help` says that stack detection also looks one level down when the project root matches nothing, as the installer does.
+- **Docs review of every published page.** One fresh-context reviewer per page group (start, guides, reference, advanced, the worked example) checked every command, path and behaviour claim against the code. Among the fixes: a file-copy upgrade backs up and replaces kit files you edited (the docs said it kept them) and now starts by updating your clone; the `--project` examples call the installer by its clone path, since `--project` installs into the current directory; fix-bug can also end `NEEDS-INFO`, and its checkpoint commit holds the failing test and the guard tests; the SHIP and FIX-FIRST rules list every check; the plugin-mode order in which workflows resolve agent names; `git ls-remote` with `^{}` for the signed release tags; and the hook switches, MCP fallback and stack-trust read rules. `MCP-SERVERS.md` gains Default servers and Optional servers headings, which fixes a dead link from `INSTALLATION.md`.
+- `verify.sh` Check 18 also checks the Playwright pin that `MCP-SERVERS.md` and `INSTALLATION.md` show in copy-paste commands, so a pin bump cannot leave the docs behind.
+- Docs corrections from a fresh review of the essential pages: `claude plugin update` takes the plugin name, plugin uninstall ends with `claude plugin prune`, `--user` installs print the MCP commands instead of writing `.mcp.json`, the Flags table lists `--host`, and the minimal install's omissions and the depth skills are listed correctly.
+
 ## [4.4.1] - 2026-11-26
 
 Laravel brownfield test-first modes, the DDEV laravel-boost form, and docs for unattended runs and auto mode.

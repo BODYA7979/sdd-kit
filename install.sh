@@ -205,8 +205,9 @@ ${BOLD}OPTIONS${NC}
   --full             Everything in core (default)
   --stack=LIST       Stack add-ons to install: ${STACK_ADDONS// /, }, or none (core only).
                      Default on a fresh --project install: the stacks whose markers or composer/npm
-                     packages are in the current directory (not its subdirectories) when they go
-                     beyond laravel,nextjs, else laravel,nextjs. --user: laravel,nextjs.
+                     packages are in the current directory (or one level down when it matches
+                     nothing) when they go beyond laravel,nextjs, else laravel,nextjs.
+                     --user: laravel,nextjs.
                      Upgrade: the installed stacks
   --with=LIST        Add optional add-ons: ${ADDONS_AVAILABLE// /, }
                      A fresh full install adds devenv unless --stack=none or --minimal;

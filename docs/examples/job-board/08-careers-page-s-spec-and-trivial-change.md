@@ -56,7 +56,7 @@ the spec belongs in `web/`, since the change starts and ends there. Neither `/sd
 ```
 
 `write-spec` sizes the work before investigating
-([write-spec Step 1](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/write-spec/SKILL.md)). Its investigation is
+([write-spec Step 1](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/SKILL.md)). Its investigation is
 what makes the size small. Everything the page needs is already shipped:
 
 ```text
@@ -144,7 +144,8 @@ The web repo has no component test harness. Vitest covers `lib/**/*.test.ts` onl
 spec adds no logic under `lib/`. So the Traceability table points mostly at manual-test steps,
 backed by `npx tsc --noEmit` for the data shapes. That is honest for a page that only composes
 existing fetchers. The table does not pretend there is a unit test. The gates listed are the
-web ones only. The template rule is to "never paste Laravel commands into a Next.js-only repo":
+web ones only. The template rule is to "never paste one stack's commands into a repo of another
+stack":
 
 ```markdown
 ## Verification gates
@@ -217,29 +218,42 @@ reviews the spec on Alex's screen, and `/sdd` asks:
 +approved_at: 2026-10-28T10:15:00Z
 ```
 
-There is no tracker, so the link-back question is skipped. `/sdd` then shows the call and waits
-for a yes:
+There is no tracker, so the link-back question is skipped. The spec is size S, so `/sdd`
+proposes `profile: 'quick'`, shows the call and waits for a yes:
 
 ```js
 Workflow({
-  name: "ship-feature",
+  name: "sdd-kit:ship-feature",
   args: {
     spec: "web/.ai/specs/spec-HIRE-7-company-careers-page",
     ticket: "HIRE-7",
     repos: { backend: "api", frontend: "web" },
-    url: "http://localhost:3000"
+    url: "http://localhost:3000",
+    profile: "quick"
   }
 })
 ```
 
+```text
+  (simulated)
+  This runs many agents in the background.
+  Agent cap: 60 (a "Large workflow" warning is expected)
+  Launch? → Yes
+```
+
+- **`sdd-kit:ship-feature`** is the plugin-mode name. A file-copy install registers the bare
+  `ship-feature` (chapter 01, F5).
 - **`spec`** is the repo-relative path, because the session runs from the workspace root and
   the resolver looks in `./.ai/specs`. Chapter 04 shows the same pattern for `api/` specs.
 - **`repos` lists both repos.** The API is not changed, but Detect, Acceptance and Review need it
   as read-only context: they confirm that `?company=` and `meta.average_rating` exist and that
   nothing in `api/` moved.
+- **`profile: "quick"`** keeps every phase but caps Converge and Fix at one round each, keeps at
+  most 4 findings per review dimension, and lowers the agent cap from 120 to 60. Alex accepts it:
+  a two-task web change doesn't need the second rounds.
 
 The phases are the same as for an M spec
-([ship-feature reference](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/references/ship-feature.md)). They
+([ship-feature reference](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/ship-feature.md)). They
 are just shorter:
 
 ```text
@@ -250,19 +264,20 @@ are just shorter:
                spec-HIRE-7-company-careers-page status approved → in-progress
   Build        task 1 (nextjs-frontend-dev) app/companies/[slug]/page.tsx ✓
                task 2 (nextjs-frontend-dev) rating summary; app/jobs/[id]/page.tsx company link ✓
-  Gates        web: npm run lint ✓  npx tsc --noEmit ✓  npm test ✓ (3 passed)
-               api: pint --test ✓  phpstan ✓  php artisan test ✓  (no changes)
+  Gates        web: npm run lint ✓  npx tsc --noEmit ✓  npx next build ✓  npx vitest run ✓ (3 passed)  npm audit ✓
+               api: pint --test ✓  phpstan ✓  php artisan test ✓  composer audit ✓  (no changes)
   Converge     round 1: AC-1..AC-3 and MNC-1..MNC-2 covered — no gaps
-  Visual       /companies/acme-robotics at 375/768/1280: layout, contrast OK
-  Review       4 dimensions, 1 candidate finding → refuted 2/2 (see below)
+  Visual       /companies/acme-robotics at 375/768/1440: layout, contrast OK
+  Review       5 dimensions (deep security pass skipped: no risk area touched),
+               1 candidate finding → refuted 2/2 (see below)
   Fix          stopped (clean) after 0 round(s); fixed none; remaining none
   Acceptance   job detail → company name → /companies/acme-robotics ✓
-               /companies/no-such-company → not-found page (HTTP 200, streamed after the skeleton) ✓
+               /companies/no-such-company → not-found page, HTTP 404, noindex ✓
                MNC-1: `git -C api diff --stat main` → (empty) ✓
                MNC-2: /jobs and /jobs?remote=1 render as before ✓
   Docs         no existing doc covers company pages — skipped
-  TestPlan     web/.ai/specs/spec-HIRE-7-company-careers-page/manual-test.md (7 steps);
-               Traceability manual rows filled; status → done
+  TestPlan     web/.ai/specs/spec-HIRE-7-company-careers-page/manual-test.md (7 steps)
+  Close        Traceability manual rows filled; status → done
   Report       SHIP
 ```
 
@@ -289,15 +304,17 @@ git -C api diff --stat main
 
 Two honest notes about running ship-feature on an S spec:
 
-- **It is still the full pipeline.** An S spec skips nothing: Converge, Visual, the review
-  panel with its verifier votes, Fix and Acceptance all run. For a two-task web change that is a lot of background agents.
+- **It is still the full pipeline.** Even with `profile: "quick"`, an S spec skips no phase:
+  Converge, Visual, the review panel with its verifier votes, Fix and Acceptance all run. For a
+  two-task web change that is still a lot of background agents.
   Two cheaper options from earlier chapters work just as well here: "Approve only" followed by
   a session started inside `web/` (`cd web && CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir ../api`)
   running `/execute-task --spec=HIRE-7` (chapter 06), or building the two tasks yourself. Alex picks ship-feature because Acceptance gives him a browser re-walk
   and the MNC-1 check for free.
-- **Gates run what the stack registry lists.** For `nextjs` that is lint, tsc and the test script.
-  `npm run build` is not in the registry. `web/CLAUDE.md` requires a build when routing changes,
-  so Alex runs it himself before pushing:
+- **Gates run what the stack registry lists.** For `nextjs` that includes a Build gate
+  (`npx next build`), so the new route compiled inside the run. `web/CLAUDE.md` requires a build
+  when routing changes, and Alex runs `npm run build` once more before pushing to read the route
+  table:
 
 ```bash
 cd ~/work/hireboard/web
@@ -410,18 +427,19 @@ He passes the ticket text inline, so `/sdd` does not need to ask for it:
   → trivial
 
   Skill("simple-task", "HIRE-8: job cards show the salary range as '€60,000 – €80,000 a year'
-  using Intl.NumberFormat with the posting currency; hide it when salary is null --no-tests")
+  using Intl.NumberFormat with the posting currency; hide it when salary is null. No test: web/
+  has no component test environment, so verify with tsc, lint and the dev server")
 ```
 
-Alex asked for `--no-tests` on purpose. `/simple-task` is test-first by default (RED, then GREEN),
-and the flag is its explicit opt-out. The reason is that the web repo has no component test
-environment: Vitest covers `lib/**/*.test.ts` in a node environment, and the change is
-presentational. The cost is real. `formatSalary` has three branches of pure logic that nothing
+Alex asked for no test on purpose, in the request itself. `/simple-task` is test-first (RED,
+then GREEN) and has no flag that turns that off, so the exception and its reason go into the
+request text. The reason is that the web repo has no component test environment: Vitest covers
+`lib/**/*.test.ts` in a node environment, and the change is presentational. The cost is real. `formatSalary` has three branches of pure logic that nothing
 tests. Moving it to `lib/format-salary.ts` with a Vitest case would be the stricter alternative;
 chapter 10's QA plan lists the missing coverage.
 
-The `trivial` signal in [/sdd Step 2](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/SKILL.md) is "≤ ~5 files,
-no design choice, no behavior contract at risk". This is the same line `write-spec` draws as
+The `trivial` signal in [/sdd Step 2](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md) is "≤ ~3 files,
+no design choice, no behavior contract at risk", the same threshold as `write-spec`'s
 **XS**: "≤ ~3 files, one obvious change … **No spec.** Recommend `/simple-task`". Had Alex
 routed it as a feature, `write-spec` would have sized it XS and sent it back to this route.
 `/sdd` never creates a spec for trivial work.
@@ -438,8 +456,8 @@ routed it as a feature, `write-spec` would have sized it XS and sent it back to 
     formatSalary(salary) in job-card.tsx: Intl.NumberFormat('en', { style: 'currency',
     currency: salary.currency, maximumFractionDigits: 0 }); range "min – max a year",
     "From …" / "Up to …" when one bound is missing; no badge when salary is null
-    Test-first: skipped (--no-tests). No component test environment; verified by tsc,
-    lint and the dev server instead.
+    Test-first: no test written, as the request asks. No component test environment;
+    verified by tsc, lint and the dev server instead.
   Verify
     npm run lint ✓   npx tsc --noEmit ✓   npm test ✓ (3 passed)   no console.log / debugger
   Task log: .ai/tasks/TASK-0001-salary-range-on-job-cards.md (diff is over 10 lines)
@@ -530,8 +548,8 @@ in the specification system. The one-paragraph version of the trivial path is
 - A public careers page at `/companies/<slug>` with open jobs, a rating summary, and a link from
   job detail. It was built from an approved S spec in `web/.ai/specs/` that is now `done`, and
   `api/` was not touched.
-- Job cards that show salary ranges, changed through the trivial route with no spec, using
-  `--no-tests` knowingly.
+- Job cards that show salary ranges, changed through the trivial route with no spec, and with no
+  test, knowingly and with the reason in the request.
 - Two web PRs (`feature/HIRE-7-company-careers-page`, `chore/HIRE-8-salary-range`), each green
   on lint, tsc and vitest, plus `npm run build` for the new route.
 

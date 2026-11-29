@@ -3,7 +3,7 @@
 
 Dev-environment add-on: docker and ddev skills, plus an optional DDEV MCP entry. Not tied to a stack.
 
-- Version: 4.4.1
+- Version: 4.6.0
 - Keywords: docker, ddev, devenv
 
 ## Install
@@ -15,5 +15,5 @@ Dev-environment add-on: docker and ddev skills, plus an optional DDEV MCP entry.
 
 ## Learn more
 
-- [Interactive guide](https://stasmarkov.github.io/sdd-kit/)
-- [Worked example: Hireboard](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/docs/examples/job-board/README.md)
+- [Docs site](https://stasmarkov.github.io/sdd-kit/)
+- [Worked example: Hireboard](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/docs/examples/job-board/README.md)

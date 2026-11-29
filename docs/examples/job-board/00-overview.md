@@ -1,7 +1,7 @@
 # 00 — Hireboard from scratch: overview and prerequisites
 
 This walkthrough builds a small job board called **Hireboard** from an empty folder to a
-team-ready product. It uses SDD Kit v4.4.1 (the 4.x line) for every step. Each chapter is
+team-ready product. It uses SDD Kit v4.6.0 (the 4.x line) for every step. Each chapter is
 one real ticket, taken through the `/sdd` route the kit picks for it. Read the chapters in order
 to follow the story, or jump to the one that matches the route you are about to use.
 
@@ -18,7 +18,7 @@ public. Employers register together with their company and see the applications 
 
 The product owner is **Maya Chen**. She approves specs and the ADR. The developer is **Alex
 Rivera**, who runs the Claude Code sessions. Ticket keys use the `HIRE` prefix. No tracker is
-connected, so ticket text is pasted into `/sdd`. The timeline runs from 2026-10-19 to 2026-11-03.
+connected, so ticket text is pasted into `/sdd`. The timeline runs from 2026-10-19 to 2026-11-09.
 
 ## The shape of the system
 
@@ -59,7 +59,7 @@ chapter 03 as ADR-0001):
 
 ## Route map
 
-`/sdd` is the single front door ([src/skills/sdd/SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.4.1/plugins/sdd-kit/skills/sdd/SKILL.md)).
+`/sdd` is the single front door ([src/skills/sdd/SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md)).
 It sorts each request into one of the routes, confirms the route with you, collects the inputs,
 and launches exactly one fixed pipeline:
 
@@ -96,25 +96,20 @@ lines. This walkthrough does not repeat it.
 
 ## Prerequisites
 
-The kit's own requirements are listed in
-[INSTALLATION.md#prerequisites](../../reference/installation.md#prerequisites). Hireboard
-adds the PHP and Node toolchains:
+The kit's own requirements (Claude Code, git, jq, the Node.js version, and a browser for the
+Playwright checks) are listed in
+[INSTALLATION.md#prerequisites](../../reference/installation.md#prerequisites). The kit's
+Node.js also runs `create-next-app@15` and the web gates. Hireboard adds:
 
 | Tool | Why you need it here |
 |------|----------------------|
-| Claude Code | Runs `/sdd`, the skills and the background workflows |
-| git | Two repos (`api/`, `web/`), one branch and PR per feature in each |
-| jq | The file-copy installer refuses to run without it, and the hook scripts need it in both modes |
-| Node.js 20+ (`npx`) | The `context7` MCP server, `create-next-app@15`, and the web gates |
 | PHP 8.3 + Composer 2 | `composer create-project laravel/laravel:^12.0`, Pest, Larastan, Pint |
 | SQLite | Dev database (`database/database.sqlite`) and in-memory test database |
 | gh (optional) | Opening the PRs in chapters 04-09 from the terminal |
 
-Quick check:
+Quick check for those:
 
 ```bash
-claude --version && git --version && jq --version
-node --version          # v20 or newer
 php --version           # 8.3.x
 composer --version      # 2.x
 sqlite3 --version
@@ -139,9 +134,12 @@ Chapter 01 shows both safe options:
 ## What you will have at the end
 
 - Two git repos, `hireboard/api` (Laravel 12, Sanctum, Pest 3, Larastan) and `hireboard/web`
-  (Next.js 15, React 19, Tailwind 4, Vitest). Both have green CI on the kit's gates:
+  (Next.js 15, React 19, Tailwind 4, Vitest). Both have green CI on the kit's code gates:
   - api: `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --no-progress`, `php artisan test`
-  - web: `npm run lint`, `npx tsc --noEmit`, `npm test`, and `npm run build` when routing changes
+  - web: `npm run lint`, `npx tsc --noEmit`, `npm test` (Vitest) and `npm run build`
+
+  The registry's security gates, `composer audit` and `npm audit`, run in the workflows' Gates
+  phases and in the weekly routine of chapter 11.
 - Five specs, `spec-HIRE-3` to `spec-HIRE-7`. Each has a ticked `tasks.md` and a Traceability
   table that links every acceptance criterion to a test or manual step. Four of the five also have
   a `manual-test.md`. HIRE-5 deliberately records its single manual check as step 4.4 in
@@ -171,7 +169,7 @@ Every file the walkthrough produces is under [`artifacts/`](artifacts/), mapped 
 | `artifacts/workspace/**` | `~/work/hireboard/**` |
 | `artifacts/api/**` | `~/work/hireboard/api/**` (a fresh Laravel 12 app after the scaffold commands) |
 | `artifacts/web/**` | `~/work/hireboard/web/**` (a fresh `create-next-app@15` app after the scaffold commands) |
-| `artifacts/kit-fork/**` | a fork of the SDD Kit repo (the team eval case in chapter 11) |
+| `artifacts/kit-fork/**` | a fork of the public `stasmarkov/sdd-kit` repo, with `evals/**` under `plugins/sdd-kit/` (the team eval case in chapter 11) |
 
 - Each file belongs to the chapter that **first creates it** and shows its
   **end-of-walkthrough** state.
@@ -200,7 +198,7 @@ models. It also shows how a team pins exact model IDs, either in `MODEL_TIERS` o
 `models` argument:
 
 ```js
-Workflow({ name: "ship-feature", args: { spec: "...", models: { standard: { model: "<pinned id>", effort: "high" } } } })
+Workflow({ name: "sdd-kit:ship-feature", args: { spec: "...", models: { standard: { model: "<pinned id>", effort: "high" } } } })
 ```
 
 This walkthrough leaves the defaults alone and quotes no prices. Check current pricing yourself.
@@ -214,9 +212,13 @@ To watch running workflows, use `/workflows`. The cheaper options appear where t
 
 > **Conventions used in every chapter**
 >
-> - **Bare skill names.** Commands appear as `/sdd`, `/write-spec`, `/execute-task`,
->   `/deep-review`, `/simple-task`. In plugin mode, type them with the plugin prefix:
->   `/sdd-kit:sdd`, `/sdd-kit:execute-task`, and so on
+> - **Bare skill names, namespaced workflows.** Commands appear as `/sdd`, `/write-spec`,
+>   `/execute-task`, `/deep-review`, `/simple-task`, and work as typed in both install modes
+>   (`/sdd-kit:<name>` is needed only when another plugin's skill of the same name shadows the
+>   kit's). `Workflow()` calls are the exception: in plugin mode the name is namespaced, so the
+>   chapters show `Workflow({ name: "sdd-kit:<name>", ... })`. A file-copy install registers the
+>   bare name (`Workflow({ name: "ship-feature", ... })`), and `/sdd` picks the right form and
+>   retries the other once on "not found"
 >   ([INSTALLATION.md#namespacing](../../reference/installation.md#namespacing)).
 > - **No tracker.** No Jira or Linear MCP server or CLI is connected. `/sdd` asks for the ticket
 >   text, Alex pastes it, and the step that posts a link back to the ticket is skipped.
