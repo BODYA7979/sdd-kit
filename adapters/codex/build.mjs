@@ -73,16 +73,27 @@ export function buildCodex({ outDir, repo = REPO, log = () => {}, runtimeRoot })
     errors.push(...errs)
 
     const portable = { name, version: spec.manifest.version, description: spec.manifest.description }
-    write(path.join(pkgDir, 'plugin.json'), `${JSON.stringify(portable, null, 2)}\n`)
     const displayName = name === CORE ? 'SDD Kit' : `SDD Kit ${name.replace(/^sdd-kit-/, '')}`
+    const codexManifest = {
+      requires_local_executor: true,
+      interface: interfaceBlock(repo, displayName, portable.description, spec.manifest.author?.name || core.author?.name || ''),
+    }
+    const rootManifest = spec.isCore
+      ? {
+          $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+          ...portable,
+          extensions: { 'com.openai': { ...codexManifest, hooks: './hooks/hooks.json' } },
+        }
+      : portable
+    write(path.join(pkgDir, 'plugin.json'), `${JSON.stringify(rootManifest, null, 2)}\n`)
     write(path.join(pkgDir, '.codex-plugin/plugin.json'), `${JSON.stringify({
       ...portable,
       skills: './skills/',
-      requires_local_executor: true,
-      interface: interfaceBlock(repo, displayName, portable.description, spec.manifest.author?.name || core.author?.name || ''),
+      ...codexManifest,
     }, null, 2)}\n`)
     if (spec.isCore) {
       write(path.join(pkgDir, 'mcp.json'), `${JSON.stringify({
+        $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
         mcpServers: {
           'sdd-kit': { type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/runtime/bridge/server.mjs'] },
           playwright: { type: 'stdio', command: 'npx', args: playwrightArgs(repo) },
