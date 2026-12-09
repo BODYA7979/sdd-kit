@@ -1,11 +1,15 @@
 ---
 name: swift-testing
-description: Testing iOS/Swift code with the Swift Testing framework (@Test / #expect) and XCTest. Use when writing unit tests for view models, clients, and Swift packages, or running xcodebuild test on the simulator.
+description: "Testing iOS/Swift code with the Swift Testing framework (@Test / #expect) and XCTest. Use when writing unit tests for view models, clients, and Swift packages, or running xcodebuild test on the simulator."
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 paths:
   - "**/*Tests.swift"
   - "**/Tests/**"
   - "**/*Test.swift"
+metadata:
+  last_verified: "2026-11-09"
+  next_review: "2027-02-09"
+  targets: "Swift Testing (Swift 6)"
 ---
 
 # Swift Testing

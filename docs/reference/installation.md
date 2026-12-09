@@ -1,145 +1,388 @@
 # Installing SDD Kit
 
-Choose your agent first, then follow its installation guide. You only need the host you use. A team can share project documents and specs across both hosts.
+How to install, update, upgrade, and remove the kit in either mode. For your first session after installing, see
+[GETTING-STARTED](getting-started.md).
 
-## Choose a mode
+Quick start, in Claude Code (plugin mode):
 
-| Your setup | Use | Result |
-| --- | --- | --- |
-| Claude Code, standard setup or team rollout | [Claude marketplace plugin](../hosts/claude.md#plugin-installation) | Core plus selected add-ons |
-| Claude Code, editable kit files in a project | [Claude file copy](../hosts/claude.md#file-copy-installation) | Managed files under `.claude/` |
-| Codex desktop or CLI with native plugin support | [Codex native plugin](../hosts/codex.md#install-from-this-checkout) | Generated plugin with all first-party skills |
+```
+/plugin marketplace add stasmarkov/sdd-kit
+/plugin install sdd-kit-laravel-nextjs@sdd-kit
+```
 
-The root CLI defaults to **Claude file copy** when `--host` is omitted. Name the host in new checkout instructions. `--project`, `--user`, `--stack` and `--with` are Claude installer flags; they do not configure Codex.
+Or from your project root (file-copy mode): `npx github:stasmarkov/sdd-kit install --project`.
+The table under [Choose a mode](#choose-a-mode) covers every scope.
+
+- [Prerequisites](#prerequisites)
+- [Choose a mode](#choose-a-mode)
+- [Plugin mode](#plugin-mode)
+- [File-copy mode](#file-copy-mode)
+- [MCP servers](#mcp-servers)
+- [Recommended settings](#recommended-settings)
+- [Upgrading](#upgrading)
+- [Upgrading from 3.x to 4.0](#upgrading-from-3x-to-40)
+- [Upgrading from 2.x](#upgrading-from-2x)
+- [Upgrading from 1.x](#upgrading-from-1x)
+- [Verifying an install](#verifying-an-install)
+- [Uninstalling](#uninstalling)
+- [Troubleshooting](#troubleshooting)
+- [Other hosts (preview)](#other-hosts-preview)
 
 ## Prerequisites
 
-| Requirement | Claude Code | Codex |
-| --- | --- | --- |
-| Agent | Claude Code installed and signed in | Codex installed and signed in; CLI exposing `plugin add` |
-| Git | Marketplace/checkout installation | Host-enabled checkout and marketplace tooling |
-| Node / npm | Node 18+ for the launcher; external tools can require newer Node | Node 20+ for the adapter; npm for dependencies |
-| bash and jq | Installer and shell guards | Shared shell guards behind the native adapter |
-| Browser | Browser acceptance checks | Browser acceptance checks |
-| Project runtime | Your application's runtime, database and services | The same project requirements |
+| Tool | Needed for |
+|------|-----------|
+| Claude Code | Everything |
+| git | Cloning the repo; `--third-party` fetches pinned skills with it |
+| jq | File-copy installer (it refuses to run without it) and the hook scripts in both modes |
+| Node.js 22 LTS or later | Both default MCP servers (`context7` and Playwright MCP), the spec board, and the npx install |
+| npm 11 or 12 | `npx github:stasmarkov/sdd-kit ...` commands. Node 22 ships npm 10, which is not supported: run `npm i -g npm@11`, or install the plugin instead |
+| Google Chrome, or Chromium via `npx playwright install chromium` with `--browser chromium` | Playwright MCP browser checks (Reproduce, Visual, Acceptance); without one they report "not run" |
 
-A browser server connecting does not prove it can launch a browser. The bundled Playwright MCP uses an isolated headless browser. Unavailable checks must be reported as not run.
+Install jq with `brew install jq` or `apt-get install jq`.
+
+New to Claude Code? Install it first: [GETTING-STARTED, section 0](getting-started.md#0-new-to-claude-code).
+
+## Choose a mode
+
+Two choices decide where the kit lives: the mode (plugin or file copy) and the scope (who gets it).
+Pick one mode per project; both ship the same agents, skills, workflows, and hooks.
+The plugin commands assume `claude plugin marketplace add stasmarkov/sdd-kit` ran once, and install
+the stack-neutral core; add the stack add-ons you need, or install the preset instead (see
+[Plugin mode](#plugin-mode)).
+
+| Scope | Who gets it | Plugin mode | File-copy mode | Use when |
+|-------|-------------|-------------|----------------|----------|
+| user (global) | You, in every project | `claude plugin install sdd-kit@sdd-kit --scope user` | `/path/to/sdd-kit/install.sh --user` | You want the kit everywhere and nothing in the repo |
+| project (shared, committed) | Everyone who clones the repo | `claude plugin install sdd-kit@sdd-kit --scope project` | `/path/to/sdd-kit/install.sh --project` from the project root, then commit `.claude/` and the `CLAUDE.md`, `AGENTS.md` and `.mcp.json` it writes there | The team shares one setup |
+| local (personal, not committed) | You, in this project only | `claude plugin install sdd-kit@sdd-kit --scope local` | not available | You are trying the kit without touching the repo (in file-copy mode, use `--project` and keep `.claude/`, `CLAUDE.md`, `AGENTS.md` and `.mcp.json` out of git) |
+
+![Plugin installs offer user, project and local scopes, while file-copy installs offer only user and project, and local stays personal and uncommitted.](../img/fig-3-scopes.svg)
+
+- **Plugin mode**: install from the marketplace; one pinned version per team, updated with `/plugin`. In Claude Code the same install is `/plugin install sdd-kit@sdd-kit`, which asks for the scope.
+- **File-copy mode**: `install.sh` from a clone of `stasmarkov/sdd-kit` (or the npx form below) merges the kit into `.claude/`; you can edit agents and skills in place, and an upgrade backs your edits up before it replaces them.
+- The full comparison (hooks, permissions, namespacing, limitations) is in [plugin-mode.md](plugin-mode.md).
 
 ## Plugin mode
 
-### Claude Code
+### Install
 
-Inside Claude Code:
-
-```text
+```
 /plugin marketplace add stasmarkov/sdd-kit
+/plugin install sdd-kit-laravel-nextjs@sdd-kit   # preset: core + Laravel + Next.js + devenv
+```
+
+The core plugin is stack-neutral. Stack knowledge lives in add-on plugins; the preset
+`sdd-kit-laravel-nextjs` installs the core and the Laravel, Next.js and devenv add-ons in one step
+(Claude Code resolves its dependencies). To pick pieces yourself, install the core and the add-ons you need:
+
+```
 /plugin install sdd-kit@sdd-kit
+/plugin install sdd-kit-laravel@sdd-kit  # Laravel agent, skills, hooks
+/plugin install sdd-kit-nextjs@sdd-kit   # Next.js agent, skills, hooks
+/plugin install sdd-kit-devenv@sdd-kit   # docker and ddev skills
+/plugin install sdd-kit-ops@sdd-kit      # deploy, rollback, feature flags, health checks, incidents
+/plugin install sdd-kit-ios@sdd-kit      # iOS/Swift agent and skills
+/plugin install sdd-kit-drupal@sdd-kit   # Drupal 10/11 agent, skills, hooks
+/plugin install sdd-kit-design@sdd-kit   # UI/UX agent and /design-ui
 ```
 
-For Laravel + Next.js, use `/plugin install sdd-kit-laravel-nextjs@sdd-kit` to install core and its stack/devenv dependencies. Start a fresh session and run `/sdd-kit:framework-doctor`. [Full instructions](../hosts/claude.md).
+For a stack without an add-on, install the core and describe your stack with `/new-stack`.
 
-### Codex
+![Two plugin commands add the marketplace and install the core plugin, then the health check runs.](../img/term-1-install.svg)
 
-In a terminal at the root of this **host-enabled checkout**:
+To load the plugins from a clone of `stasmarkov/sdd-kit` instead (for example to test a release
+before it reaches the marketplace), skip the marketplace and pass `--plugin-dir` once per plugin
+directory of the clone (contributors working on the source repo: see
+[Building from source](building-from-source.md)):
 
-```sh
-npm ci --ignore-scripts
-node cli/sdd-kit.mjs install --host codex --dry-run
-node cli/sdd-kit.mjs install --host codex
+```bash
+claude --plugin-dir /path/to/sdd-kit/plugins/sdd-kit \
+       --plugin-dir /path/to/sdd-kit/plugins/sdd-kit-ops
 ```
 
-Open a fresh Codex session in your application project, review `/hooks`, and invoke `$framework-doctor`. Use `$sdd` to start work. [Full instructions](../hosts/codex.md).
+### Playwright in plugin mode
 
-**Revision matters:** the original upstream `v3.1.0` tag is the Claude distribution. It does not contain this fork's Codex adapter. Use a reviewed revision containing `adapters/codex/`.
+The plugin's root `.mcp.json` starts `context7` and Playwright MCP. Claude Code names the tools of a
+plugin's own servers `mcp__plugin_sdd-kit_playwright__*`, and the workflows' browser steps accept
+both that prefix and `mcp__playwright__*`, so plugin mode needs no `.mcp.json` entry in your project.
+The browser checks and their fallbacks are in [MCP-SERVERS](mcp-servers.md#browser-checks).
 
-## Namespacing
+A file-copy `--project` install writes a `playwright` entry to the project `.mcp.json` instead; a
+`--user` install writes none ([Default servers](mcp-servers.md#default-servers)). To pick a
+different browser in file-copy mode, add `--browser chromium` (or `msedge`, `firefox`,
+`webkit`) to that entry's `args`. In plugin mode the plugin's server and its `args` cannot be edited,
+so a different browser needs a whole `playwright` entry of your own in the project `.mcp.json`, with
+the kit's pin:
 
-Claude plugin skills use `/sdd-kit:sdd`; Claude file-copy skills use `/sdd`; Codex skills use `$sdd`. Add-on namespaces and workflow invocation are explained in the [command comparison](../hosts/compare.md#commands).
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@0.0.83", "--headless", "--isolated", "--browser", "chromium"]
+    }
+  }
+}
+```
 
-## Project context is not installed
+That entry starts a second Playwright server next to the plugin's. Its tools are named
+`mcp__playwright__*`, which the browser steps also accept, so a step may use either server; turn
+the plugin's server off in `/mcp` when every step must use your browser. Keep the version in step
+with the kit's pin when you upgrade.
 
-Plugin installation does not create the application's `CLAUDE.md`, `AGENTS.md` or project rules. Create or merge them with the [first-session guide](getting-started.md#project-context). Claude project file-copy mode creates templates when absent; review and fill them in before use.
+### Namespacing
+
+One rule: use bare names in both modes (`/sdd`, `/write-spec`, `/framework-doctor`). In plugin
+mode, `/sdd-kit:<name>` is needed only when another skill with the same name shadows the
+kit's (for example `/sdd-kit:sdd`; add-ons use their own plugin name, such as
+`/sdd-kit-ops:deploy`). `Workflow()` calls are the exception: in plugin mode they need the
+namespaced name, `Workflow({ name: "sdd-kit:<name>" })`. `/framework-doctor` prints an
+"Invoke as" line for your install.
+
+### Project context is not installed
+
+Plugins do not create `CLAUDE.md`, `AGENTS.md`, or `.claude/rules/`. Fetch the templates once from the project root, as shown in [GETTING-STARTED, section 2](getting-started.md#2-give-claude-your-project-context).
+
+### Update and uninstall
+
+```
+/plugin marketplace update sdd-kit   # refresh the catalog
+/plugin update                       # update installed plugins
+/plugin uninstall sdd-kit@sdd-kit    # repeat for each add-on
+/plugin marketplace remove sdd-kit
+```
+
+The shell forms, and the steps for a file-copy install, are in [Upgrading](#upgrading) and [Uninstalling](#uninstalling).
+
+### Mixing plugin and file-copy installs
+
+A global plugin plus a project file-copy install double-loads the kit, and the hooks run twice; pick one mode per project, and see [Mixing plugin and file-copy installs](mixing-install-modes.md) for the fix.
+
+### Team rollout
+
+To pin a reviewed version for a whole team, publish your own marketplace that points at a
+release tag and commit. See [team-marketplace.md](team-marketplace.md).
 
 ## File-copy mode
 
-**Claude Code only.** From your application root, using an existing kit checkout:
-
-```sh
-node /path/to/sdd-kit/cli/sdd-kit.mjs install --host claude --project --dry-run
-node /path/to/sdd-kit/cli/sdd-kit.mjs install --host claude --project
+```bash
+git clone https://github.com/stasmarkov/sdd-kit.git
+cd /path/to/your-project
+/path/to/sdd-kit/install.sh --project --dry-run   # preview
+/path/to/sdd-kit/install.sh --project             # install
 ```
 
-The target is the current directory's `.claude/`, not the kit checkout. Use `--user` for `~/.claude/`. [Flags, defaults and updates](../hosts/claude.md#file-copy-installation).
+Run the installer from your project root: `--project` installs into `./.claude` of the
+current directory. With no flags it asks where to install, defaults to a full install,
+shows the change list, and asks before writing anything.
 
-### Without cloning
+### Without cloning: npx
 
-The original released Claude installer and independent spec-board CLI are available via GitHub. The package is not published to npm.
+From your project root, `npx github:stasmarkov/sdd-kit install --project --dry-run`
+previews and `npx github:stasmarkov/sdd-kit install --project` installs; every
+`install.sh` flag below works (`--stack`, `--minimal`, `--full`, `--with=ops`, `--yes`, `--user`). It runs
+the same `install.sh` as a clone, so the result is identical, and it needs bash, git, jq and
+npm 11 or 12. On Windows use Git Bash or WSL, or the plugin.
 
-```sh
-# npm 11, from the application root
-npx github:stasmarkov/sdd-kit install --project --dry-run
-npx github:stasmarkov/sdd-kit install --project
+npm 12 blocks git dependencies unless you allow them, so add `--allow-git=root`:
 
-# npm 12 requires explicit Git dependency permission
+```bash
 npx --allow-git=root github:stasmarkov/sdd-kit install --project --dry-run
 npx --allow-git=root github:stasmarkov/sdd-kit install --project
 ```
 
-Original-release recipes omit `--host` for compatibility with older tags. The fork's checkout CLI accepts `--host claude` explicitly. A stable checkout is the documented Codex path because updates and recovery depend on retaining the original build.
+Add `#v4.6.0` to pin a release (`npx github:stasmarkov/sdd-kit#v4.6.0 install --project`);
+without a tag npx fetches the default branch. npx caches the download. The package is not
+published to npm.
 
-## Playwright in plugin mode
+### Flags
 
-Both packages include Context7 and Playwright MCP configuration. Claude plugin tools may use a plugin-qualified name; standard setup needs no duplicate project `.mcp.json`. Codex adds the `sdd-workflows` MCP server for native execution.
+| Flag | Effect |
+|------|--------|
+| `--project` | Install into `./.claude` (this project only) |
+| `--user` | Install into `~/.claude` (all projects). Paths in installed docs are rewritten to `~/.claude/` |
+| `--minimal` | Spec-driven core only: the main-path skills and agents listed under [Minimal vs full](#minimal-vs-full) |
+| `--full` | Everything in core. This is the default |
+| `--stack=LIST` | Stack add-ons to install, comma-separated, or `none` for core only. Default on a fresh `--project` install: the stack the installer detects in the project root (or one level down when the root matches nothing), else `laravel,nextjs` (see below); `laravel,nextjs` with `--user`; the installed stacks on an upgrade. Other stacks: `drupal`, `ios`. An add-on that is not a stack (`devenv`, `ops`, `design`) is rejected with a hint to use `--with` |
+| `--with=LIST` | Add optional add-ons, comma-separated: `devenv`, `ops`, `design`, plus any stack add-on. `--with=none` skips the default `devenv` on a fresh install |
+| `--prune` | On an upgrade, remove installed add-ons that are not selected. Without it, flags and prompt answers only add, and unselected add-ons are kept. Modified files are never deleted, and everything removed is backed up |
+| `--third-party` | Also install the pinned third-party skills from `share/settings/third-party.json` in the clone (plus the add-ons' `third-party.json` fragments) and print the recommended plugin commands. Policy: [third-party.md](third-party.md) |
+| `--host=NAME` | Install for another host instead of Claude Code: `codex` or `cursor` (unverified preview; see [Other hosts](#other-hosts-preview)) |
+| `--dry-run` | Print added / updated / removed files and stop. Nothing is written |
+| `--yes`, `-y` | Skip the confirmation prompt |
+| `--help`, `-h` | Show help |
 
-For Claude browser selection, see [MCP servers](../hosts/claude.md#mcp-servers). For Codex connection and hook checks, see [verify Codex](../hosts/codex.md#verify-the-installation). Claude project configuration does not configure Codex.
+Examples:
+
+```bash
+/path/to/sdd-kit/install.sh --project --full --dry-run
+/path/to/sdd-kit/install.sh --project --full
+/path/to/sdd-kit/install.sh --project --full --stack=laravel,nextjs --with=ops
+/path/to/sdd-kit/install.sh --project --minimal
+/path/to/sdd-kit/install.sh --project --with=ops,design
+/path/to/sdd-kit/install.sh --user --full --yes
+```
+
+### Stacks and add-ons: two axes
+
+`--stack` picks the stack add-ons and `--with` picks the optional ones. They are independent.
+
+- **Fresh `--project` install, no `--stack`:** the installer reads each stack manifest's `markers` and `packages` against the project root: `web/core/lib/Drupal.php`, `core/lib/Drupal.php`, `docroot/core/lib/Drupal.php` or a `composer.json` requiring `drupal/core` or `drupal/core-recommended` means `drupal`, and an `*.xcodeproj` or `Package.swift` means `ios`. When it finds a stack other than Laravel or Next.js it installs the stacks it found and prints `Detected <stack> (<file>)`; at the prompt, Enter takes them. Otherwise, including a tree with only `artisan`, `next.config.*` or `nuxt.config.*`, or with no marker at all, `laravel,nextjs` are installed. When nothing matches at the root, the same markers and packages are tested in each subdirectory one level down (`vendor`, `node_modules` and dot directories are skipped), so a site kept in `site/` prints `Detected drupal (site/composer.json: drupal/core)`; deeper trees need `--stack`. The Codex and Cursor installers and the session-start stack hint detect the same way. Workflows still run from the repo root, so for a site in a subdirectory pass its folder as the backend repo, for example `repos: { backend: "site" }`, so Detect does not have to find it among the directories below the root. `--user` installs and upgrades never detect.
+- **`devenv`:** a fresh full install adds it, with or without `--stack` and whatever `--with` names, so `--with=ops` installs laravel, nextjs, devenv and ops, and `--stack=drupal` installs drupal and devenv. `--stack=none` (core only, plus `--with`), `--minimal` and `--with=none` leave it out. `--with=none` applies to a fresh install only; on an upgrade the installer stops with a hint to use `--prune --with=<list>`.
+- **`--with` given:** the optional add-ons are the list you pass, plus the devenv rule above.
+- **`--stack=none` with a stack add-on in `--with`** is an error.
+- **Upgrade:** flags and prompt answers add to what is installed. Add-ons you do not mention are kept (`Keeping installed add-on` in the plan).
+- **`--prune`:** makes the installed set exactly your selection: stacks exactly `--stack`, non-stack add-ons exactly `--with` (the installed non-stack set when `--with` is omitted). Removed files are backed up, and files you modified are kept and listed (`Removing add-on '<x>' (--prune)` in the plan).
+- **Codex and Cursor** (`--host=codex`, `--host=cursor`) follow the same rules, apart from `--minimal`, `--full` and `--third-party`, which they do not take.
+
+| Add-on | File copy | Skills it adds |
+|--------|-----------|----------------|
+| `sdd-kit-laravel-nextjs` (preset) | `--stack=laravel,nextjs` | The Laravel and Next.js add-ons below |
+| `sdd-kit-laravel` | `--stack=laravel` | `laravel-12`, `pest-3`, `dto-first`, `service-repository` and others |
+| `sdd-kit-nextjs` | `--stack=nextjs` | `nextjs-15`, `typescript`, `tailwind-4`, `nextjs-testing` and others |
+| `sdd-kit-devenv` | `--with=devenv` | `ddev`, `docker` |
+| `sdd-kit-ops` | `--with=ops` | `deploy`, `rollback`, `feature-flag`, `health-check`, `incident` |
+| `sdd-kit-ios` | `--stack=ios` | `ios-native`, `swift-testing` |
+| `sdd-kit-drupal` | `--stack=drupal` | `drupal-11` |
+| `sdd-kit-design` | `--with=design` | `design-ui` |
+
+Each add-on installs in plugin mode with `/plugin install <name>@sdd-kit` (listed under [Plugin mode](#plugin-mode)). On a fresh install `--with` also brings the default stacks and `devenv`; add `--stack=none` for core plus that add-on only. Laravel and Next.js are the supported stacks, Drupal and iOS are early previews, and the roadmap is in the [README](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/README.md#stacks-and-roadmap). For any other stack, run `/new-stack`.
+
+Add-on templates (for example the Laravel contract-sync template) are staged to `.claude/templates/<addon>/`.
+Add-on rules and add-on `third-party.json` fragments are file-copy only: the add-on plugin folders carry them,
+but plugin mode does not load them, so copy them from the add-on if you need them. Rules are copied into
+`.claude/rules/` only when absent, in project mode.
+
+Non-interactive behaviour: prompts read the terminal device, never stdin. With `--yes`, or when no terminal is
+available, nothing is asked and the defaults above apply (pass `--project` or `--user` too). There is no piped
+install; clone the repository (or use npx) and run `install.sh` as a command.
+
+### Minimal vs full
+
+| | `--minimal` | `--full` |
+|---|---|---|
+| Skills | The main path: `sdd`, `product-brief`, `write-spec`, `execute-task`, `simple-task`, `run-tests`, `deep-review`, `open-pr`, `framework-doctor`, `stack-trust` (overlay approvals), `security-audit`, the shared `verification-gates` and `source-verification` references, and the stack-neutral `api-design` and `api-security` | Every core skill ([skill index](skills.md)) |
+| Agents | Every agent the main path hands off to: `code-explorer`, `requirements-analyst` (product-brief, write-spec), `test-writer`, `code-quality` (execute-task), `adversarial-reviewer`, `security-auditor` (deep-review), `security-hunter` (security-audit workflow) | Every core agent ([agents index](agents.md)) |
+| Not included | Every other core skill and agent, among them the after-`/sdd` commands (`/progress`, `/spec-board`, `/investigate`, `/learn`), `/fix-ci` (the `/sdd` route for red CI), `/lint`, `/write-docs` and `/grade`. Use `--full` if you want them | Included |
+| Workflows | All of them: `ship-feature`, `create-spec`, `fix-bug`, `qa-and-docs`, `tech-research`, `greenfield-build`, `security-audit` | Same |
+| Templates | Context and spec templates | All templates |
+| Hooks | Lifecycle hooks merged into `settings.json` | Same, plus the git/CI scripts in `.claude/hooks/` |
+| Also | Settings templates, MCP configs, output styles, hook scripts | Same, plus these docs and the 1.x redirect stubs in `.claude/commands/` |
+
+Stack skills and agents (Laravel, Next.js, Drupal, iOS) ship only through add-ons, never through core. The stack add-ons are staged in full with either choice, apart from their git/CI hook fragments, which `--minimal` leaves out; otherwise `--minimal` only trims core. Add-ons (`--with=`) work with either. Re-run with `--full` at any time to grow a minimal
+install. A few agents also preload depth skills that only `--full` ships (`error-handling-patterns`,
+`accessibility`); they load when installed and are skipped otherwise.
+
+### Building from source
+
+Contributor topic; it moved to [building-from-source.md](building-from-source.md). Users install with `install.sh` from a clone of `stasmarkov/sdd-kit`, or the npx form above.
+
+### What the installer does
+
+It merges into `.claude/`, keeps files it did not install, reports before writing, backs up every file it overwrites or removes, and keeps a manifest; re-running it is the update path and `--dry-run` shows the diff first. The full list is in [Building from source](building-from-source.md#what-the-installer-does).
 
 ## MCP servers
 
-The [core MCP configuration](../../plugins/sdd-kit/.mcp.json) defines shared defaults. Optional examples live in [`share/mcp-configs/`](../../share/mcp-configs/) and add-on folders. Configure them using your host's supported settings. Keep credentials outside committed files. Bundling an instruction or example does not install the external service.
+Context7 and Playwright are on by default; optional servers, examples and browser checks are in [MCP-SERVERS](mcp-servers.md).
 
 ## Recommended settings
 
-Start with project context and explicit gate commands, then use the host's permission controls. Claude `.claude/settings.json` and Codex `.codex/config.toml` are different formats. Installation does not approve hooks, custom stacks or publication. See the [host comparison](../hosts/compare.md).
+Permissions, sandboxing, stack trust ([manifest format](stack-manifest.md)) and CI logs are in [CONFIGURE](configure.md). Pinned third-party skills and the LSP plugins are in [SKILLS-AND-PLUGINS](skills-and-plugins.md).
 
-## Verifying an install
+### Unattended runs and auto mode
 
-| Check | Claude Code | Codex |
-| --- | --- | --- |
-| Skills and runtime | `/sdd-kit:framework-doctor` (plugin) or `/framework-doctor` (files) | `$framework-doctor` |
-| Hooks | `/hooks`; verify execution | `/hooks`; review definitions and verify execution |
-| Small task | `/sdd-kit:sdd <task>` or `/sdd <task>` | `$sdd <task>` |
-| Progress | `/workflows` and the report | `$progress`; run id and runtime status |
+Moved to [CONFIGURE](configure.md#unattended-runs-and-auto-mode).
 
-A file on disk does not prove that the host loaded it or fired its hooks. Complete setup with the [first-session guide](getting-started.md).
+## Upgrading
 
-## Updates
+Update to the current release; the commands are the same in every 3.x or later install:
 
-- **Claude plugin:** refresh the marketplace, update installed plugins, then reload or start a fresh session. [Details](../hosts/claude.md#updates).
-- **Claude file copy:** run the installer from the same target directory with `--dry-run`, then apply the reviewed plan.
-- **Codex:** finish active workflows, update the checkout to the reviewed revision, rebuild and reinstall. Retain the old build until its runs finish. [Details](../hosts/codex.md#updates).
+```bash
+claude plugin update sdd-kit@sdd-kit             # plugin mode: repeat for each add-on, then /reload-plugins
+git -C /path/to/sdd-kit pull                     # file-copy mode: update your clone first
+/path/to/sdd-kit/install.sh --project --dry-run  # file-copy mode, from the project root: preview
+/path/to/sdd-kit/install.sh --project            # file-copy mode: apply it
+```
+
+With npx, run the [npx commands](#without-cloning-npx) again with `#v<version>` for the release you want, since npx may reuse a cached download.
+
+In plugin mode you can stay in the session: prefix the update with `!` to run it as a shell
+command, then run `/reload-plugins` and check the result with `/framework-doctor`.
+
+![In a plugin-mode session, the plugin update runs as a shell command, the plugins reload and the health check passes.](../img/term-4-upgrade.svg)
+
+File-copy upgrades back up every file they overwrite or remove to `.claude/.framework-backups/<timestamp>/`,
+your edits to kit files included (compare them after the upgrade), keep files the kit did not install,
+and add the add-ons you name without removing the others.
+
+## Upgrading from 3.x to 4.0
+
+4.0 adds Codex and Cursor. A Claude Code install behaves as it did in 3.x: names, hooks, trust store and flags are unchanged, and an install with no `--host` produces the same `.claude/` tree. Re-run `install.sh` (use `--dry-run` first) or update the plugin as usual.
+
+If you adopt Codex:
+
+- **Re-trust hooks.** Codex ties trust to each hook's hash, and installing a plugin does not trust its hooks. Open `/hooks` in Codex and approve the kit's hooks after every install or update.
+- **Fork runs.** If you ran a fork of the Codex workflow bridge, its `.ai/codex-workflows` runs cannot be resumed by the kit's bridge. Finish them first or start new runs, which are kept under `.ai/workflow-runs/`.
+- **Windows.** Codex and Cursor installs are not supported on Windows. Use WSL, or stay on Claude Code there.
 
 ## Upgrading from 2.x
 
-This historical Claude migration moved stack components into add-ons. [Migration instructions](../hosts/claude-migration.md#upgrading-from-2x). Adding Codex is a separate host installation.
+Moved to [Upgrading from 1.x and 2.x](upgrading-from-1x-and-2x.md#from-2x).
 
 ## Upgrading from 1.x
 
-The [historical migration reference](../hosts/claude-migration.md#upgrading-from-1x) lists renamed commands, retired files and data requiring review. Preview the current installer before applying an upgrade.
+Moved to [Upgrading from 1.x and 2.x](upgrading-from-1x-and-2x.md#from-1x).
+
+## Verifying an install
+
+| Check | What it tells you |
+|-------|-------------------|
+| `/framework-doctor` | Directory layout, flat skill discovery, manifest drift, workflow name collisions, MCP config, and that hooks are wired and actually fire (it sends a harmless payload that must be blocked) |
+| `/hooks` | Active hooks and where they come from |
+| `/memory` | Loaded `CLAUDE.md`, `AGENTS.md`, and rules files |
+| `/plugin` → **Errors** tab | Plugin components that failed to load (plugin mode) |
+| `claude plugin validate <path>` | Manifest and frontmatter problems in a plugin directory |
+
+The hooks themselves are documented in [src/hooks/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/share/hooks/README.md).
 
 ## Uninstalling
 
-Use the [Claude](../hosts/claude.md#uninstalling) or [Codex](../hosts/codex.md#uninstalling) procedure. Project specs, docs and context belong to the project. Claude file-copy mode has no `--uninstall` flag.
+**Plugin mode:** `/plugin uninstall sdd-kit@sdd-kit` and the same for each add-on you installed
+(or for the preset, `sdd-kit-laravel-nextjs@sdd-kit`), then `claude plugin prune` (with the same `--scope` you installed with) to remove the
+add-ons a preset installed as its dependencies.
+
+**File-copy mode:** a Claude Code install has no `--uninstall` flag (Codex and Cursor installs take one). The manifest lists every file the kit
+installed (second column), relative to `.claude/`:
+
+```bash
+cd .claude            # ~/.claude for a --user install
+awk '{print $2}' .framework-manifest | xargs rm -f
+find agents skills commands templates hooks docs workflows settings mcp-configs \
+     output-styles scripts stacks -type d -empty -delete 2>/dev/null
+rm -f .framework-manifest .framework-version
+```
+
+Then remove the kit's hook entries and `statusLine` from `settings.json` (or restore the
+`settings.json.backup.<timestamp>` taken at install). When there is no backup, the installer
+created `settings.json` from its template: delete the file, or remove the hooks, `statusLine` and the
+empty `permissions` lists it added. Remove the `context7` and `playwright`
+entries from `.mcp.json` if you don't want them. `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/` are yours
+after creation; keep or delete them. Files the installer overwrote or removed on its last run
+are in `.claude/.framework-backups/<timestamp>/` if you need to restore them.
 
 ## Troubleshooting
 
-| Symptom | Next action |
-| --- | --- |
-| `/sdd` missing in Claude plugin mode | Use `/sdd-kit:sdd`; check core is installed and enabled |
-| `$sdd` missing in Codex | Start a fresh session; check `codex plugin list`; run the native doctor |
-| Codex rejects `--project` or `--stack` | Remove Claude-only flags; first-party skills are already bundled |
-| Browser acceptance cannot run | Check the actual browser tools and installation; keep the not-run result |
-| Hook files exist but execution is unverified | Inspect host hook state and obtain runtime evidence |
-| Codex run was interrupted | Preserve its id and build; follow [recovery](../hosts/codex.md#execution-and-recovery) |
-| Spec board cannot find specs | Run from the application root or pass spec folders explicitly |
+Messages, hooks, MCP servers, discovery and workflow problems are in [TROUBLESHOOTING](troubleshooting.md).
 
-Implementation: [host routing](../../cli/sdd-kit.mjs#L117), [native installer](../../scripts/install-host.mjs#L7), [Claude flags](../../install.sh#L192), [native build](../../adapters/codex/build.mjs#L29).
+## Other hosts (preview)
+
+Codex and Cursor are unverified previews. Their plugin and file-copy installs (`install.sh --host codex` or `--host cursor`) are in [hosts.md](hosts.md#install-on-codex-and-cursor).
+
+### Codex
+
+See [Install on Codex](hosts.md#codex).
+
+### Cursor
+
+See [Install on Cursor](hosts.md#cursor).

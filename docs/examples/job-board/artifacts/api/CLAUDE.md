@@ -111,8 +111,8 @@ deep-review:
   phpstan-level: 5
 ```
 
-`/deep-review` runs PHPStan at level 9 unless this block lowers it. Hireboard's `phpstan.neon`
-is level 5, so the review matches the project gate.
+`/deep-review` runs static analysis at the strictest level the project configures. This block
+records the level 5 from `phpstan.neon`, so the review matches the project gate.
 
 ## Area rules
 

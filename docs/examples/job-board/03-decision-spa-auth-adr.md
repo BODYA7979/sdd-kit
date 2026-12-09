@@ -1,17 +1,5 @@
 # 03 — Decision: SPA auth approach with tech-research (HIRE-2 → ADR-0001)
 
-## Run the decision in Codex
-
-Open the parent workspace and explicitly set `api/` as the ADR owner while including `web/` in the investigation:
-
-```text
-$sdd HIRE-2: Compare SPA authentication for the Next.js frontend and Laravel API using the options and criteria below. Investigate api/ and web/; write the proposed ADR under api/docs/adr/.
-```
-
-Read both repositories' `AGENTS.md` and the workspace invariants. `tech-research` uses the same research/verification/decision phases through the native runtime. A human still signs off on ADR-0001. Record the agreed invariant in shared `AGENTS.md` / context docs so both hosts read it; Claude may import those from `CLAUDE.md`. Do not copy `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`, `--add-dir` or `/memory` commands into Codex.
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 > **Date in the story:** 2026-10-20 · **Route:** `decision` → `tech-research` → ADR
 > **Ticket:** HIRE-2 · **Session:** started inside `api/` with `--add-dir ../web`
 > **Artifact:** [`artifacts/api/docs/adr/0001-spa-auth.md`](artifacts/api/docs/adr/0001-spa-auth.md)
@@ -35,7 +23,7 @@ code in both repos:
 | Auth.js | an Auth.js config, its session strategy, a second session lifetime |
 
 `/sdd` routes "X or Y?" questions like this to `decision`, not `feature` (see the routing table in
-`plugins/sdd-kit/skills/sdd/SKILL.md`, Step 2). The decision route ends with an **ADR**, not code. The
+`src/skills/sdd/SKILL.md`, Step 2). The decision route ends with an **ADR**, not code. The
 code comes in [chapter 04](04-feature-accounts-and-roles.md), where the HIRE-3 spec cites the ADR.
 
 Maya files the decision as its own ticket, HIRE-2, and holds the accounts ticket back. Once the ADR is
@@ -64,8 +52,9 @@ CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 claude --add-dir ../web
 `web/CLAUDE.md` load as well (see [docs/multi-repo.md](../../reference/multi-repo.md), "Configuration traps").
 Run `/memory` once and check that both `api/CLAUDE.md` and `web/CLAUDE.md` are listed.
 
-> In plugin mode the entry point is namespaced: type `/sdd-kit:sdd` wherever this chapter shows `/sdd`
-> (see [INSTALLATION.md](../../reference/installation.md)).
+> Skill names are bare in both install modes, so type `/sdd` as shown. The `Workflow()` call below
+> uses the plugin-mode name `sdd-kit:tech-research`; a file-copy install registers the bare
+> `tech-research` (chapter 01, F5; [INSTALLATION.md, "Namespacing"](../../reference/installation.md#namespacing)).
 
 ## Run /sdd and confirm the decision route
 
@@ -113,11 +102,11 @@ Alex picks **decision**. `/sdd` then gathers the inputs a background workflow ca
 ```
 
 Before launching, `/sdd` shows the exact call, as the decision row of its Step 4 table and
-[references/tech-research.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/references/tech-research.md) prescribe:
+[references/tech-research.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/tech-research.md) prescribe:
 
 ```js
 Workflow({
-  name: "tech-research",
+  name: "sdd-kit:tech-research",
   args: {
     question: "HIRE-2: SPA auth between the Next.js frontend and the Laravel API",
     options: [
@@ -153,7 +142,7 @@ Done when: ADR written, every claim behind the recommendation sourced and verifi
 
 ## What the seven phases do
 
-`plugins/sdd-kit/workflows/tech-research.js` declares `Detect → Frame → Research → Verify → Decide → Document → Report`.
+`src/workflows/tech-research.js` declares `Detect → Frame → Research → Verify → Decide → Document → Report`.
 Each phase is pinned to a model tier (deep for Frame, Research, Decide and Report; standard for Detect,
 Verify and Document). See [docs/effort-guidelines.md](../../reference/effort-guidelines.md). The log lines below
 use the workflow's own formats; the numbers are from this story.
@@ -166,7 +155,7 @@ Frame: 4 option(s) vs 5 criterion(s)
 Research: 4/4 option(s) researched, 23 sourced finding(s)
 Verify: 19 claim(s) survived, 4 dropped as unverified
 Decide: recommend "Sanctum personal access tokens held by the Next.js server in an HttpOnly cookie (BFF)" (confidence high), 2 disagreement flag(s)
-ADR: docs/adr/0001-spa-auth-between-nextjs-and-laravel-api.md
+ADR: docs/adr/0001-hire-2-spa-auth-between-the-next-js.md
 ```
 
 **Detect** probes `.` and `../web` with the caller's hints and classifies them against the stack
@@ -245,15 +234,18 @@ Open questions for the human
 ```
 
 **Document** writes the ADR. It looks for `docs/adr/` (creating it if needed, because `api/docs/`
-exists), takes the next free number (`0001`) and builds a slug of up to 40 characters from the question.
-The Status is always `Proposed`. **Report** writes the summary shown above for the human sign-off.
+exists) and takes the next free four-digit number: `0001`, because Alex folded greenfield-build's
+architecture ADR into `docs/architecture.md` before the first commit (chapter 02), so `docs/adr/`
+holds no ADR yet. The slug is computed by the workflow script from the question, lowercased and
+cut to 40 characters at a hyphen, and the first line is `# ADR <NNNN>: <title>`. The Status is
+always `Proposed`. **Report** writes the summary shown above for the human sign-off.
 
 ### About the file name
 
-The workflow has no argument for the ADR slug. The Document agent derives it from the question, so
-this run produced `docs/adr/0001-spa-auth-between-nextjs-and-laravel-api.md`. The team wants short
-names, so Alex renames the file during sign-off (below). The `0001` number stays the same. Do this
-before you commit, so the history doesn't contain a rename.
+The workflow has no argument for the ADR slug. The script derives it from the question, ticket key
+included, so this run produced `docs/adr/0001-hire-2-spa-auth-between-the-next-js.md`. The team wants
+short names, so Alex renames the file during sign-off (below). The `0001` number stays the same. Do
+this before you commit, so the history doesn't contain a rename.
 
 ## The ADR
 
@@ -289,10 +281,11 @@ It also lists the downsides. The most useful one is that `middleware.ts` only ch
 exists, so a revoked token still gets past it. Pages therefore call `requireUser()`, which treats a 401
 from `/api/v1/auth/me` as signed out. That becomes a concrete line in the HIRE-3 spec.
 
-The kit's skills agree with the decision. `nextjs-auth` (`plugins/sdd-kit-nextjs/skills/nextjs-auth/SKILL.md`)
+The kit's skills agree with the decision. `nextjs-auth` (`src/plugins/nextjs/skills/nextjs-auth/SKILL.md`)
 recommends HttpOnly cookies set by Next.js and rates `localStorage` as "NOT recommended".
-`api-security` (`plugins/sdd-kit/skills/api-security/SKILL.md`) reserves the Sanctum CSRF cookie flow for
-SPAs that use cookies and asks for explicit CORS origins when CORS is needed, which option B avoids.
+`api-security` (`src/skills/api-security/SKILL.md`) is stack-neutral: it reserves the framework's
+CSRF mechanism for cookie-based SPAs, gets CSRF protection from the token for stateless token APIs,
+and asks for explicit allowed origins when CORS is needed, which option B avoids.
 Both skills load automatically in chapter 04 when the auth code is written: `nextjs-auth` through its
 `paths:` globs (`middleware.ts`, `**/*.tsx`) and `api-security` through its description.
 
@@ -310,7 +303,7 @@ and production hosts stay open because the decision doesn't depend on them.
 Alex then edits the ADR header. *Diff shown inline; the artifact holds the final file:*
 
 ```diff
--# HIRE-2: SPA auth between the Next.js frontend and the Laravel API
+-# ADR 0001: SPA auth between the Next.js frontend and the Laravel API
 +# ADR-0001: SPA auth between the Next.js frontend and the Laravel API
 
 -- **Status:** Proposed
@@ -338,7 +331,7 @@ Alex then edits the ADR header. *Diff shown inline; the artifact holds the final
 Then the rename and the commit, from inside `api/`:
 
 ```bash
-mv docs/adr/0001-spa-auth-between-nextjs-and-laravel-api.md docs/adr/0001-spa-auth.md
+mv docs/adr/0001-hire-2-spa-auth-between-the-next-js.md docs/adr/0001-spa-auth.md
 git -C . add docs/adr/0001-spa-auth.md
 git -C . commit -m "docs(adr): 0001 SPA auth via BFF-held Sanctum tokens"
 ```
@@ -374,9 +367,9 @@ decision is in context for every future session.
 
 ## Further reading
 
-- [docs/reference/usage-examples.md, "3. Technology decision"](../../reference/usage-examples.md#3-technology-decision)
+- [src/docs/USAGE-EXAMPLES.md, "3. Technology decision"](../../reference/usage-examples.md#3-technology-decision)
   covers the general version of this flow.
-- [plugins/sdd-kit/skills/sdd/references/tech-research.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/references/tech-research.md)
+- [src/skills/sdd/references/tech-research.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/tech-research.md)
   lists the route's arguments, phases, outputs and done condition.
 - [docs/multi-repo.md](../../reference/multi-repo.md) explains why `--add-dir` needs the environment variable.
 

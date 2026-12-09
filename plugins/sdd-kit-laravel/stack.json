@@ -30,6 +30,12 @@
       "name": "Pest/PHPUnit",
       "command": "php artisan test",
       "kind": "test"
+    },
+    {
+      "name": "composer audit",
+      "command": "composer audit",
+      "kind": "security",
+      "requires": "composer.lock"
     }
   ],
   "debugPatterns": [
@@ -42,11 +48,95 @@
     "routes/",
     "database/"
   ],
+  "explore": [
+    {
+      "what": "Routes",
+      "where": "routes/api.php, routes/web.php"
+    },
+    {
+      "what": "Controllers",
+      "where": "app/Http/Controllers/**/*.php"
+    },
+    {
+      "what": "Requests and policies",
+      "where": "app/Http/Requests/, app/Policies/"
+    },
+    {
+      "what": "Services",
+      "where": "app/Services/**/*.php"
+    },
+    {
+      "what": "Data objects",
+      "where": "app/DTOs/, app/Data/"
+    },
+    {
+      "what": "Repositories",
+      "where": "app/Repositories/**/*.php"
+    },
+    {
+      "what": "Models and relations",
+      "where": "app/Models/*.php: hasMany, belongsTo, $casts"
+    },
+    {
+      "what": "Migrations",
+      "where": "database/migrations/*.php"
+    },
+    {
+      "what": "Events, jobs, listeners",
+      "where": "app/Events, app/Jobs, app/Listeners"
+    },
+    {
+      "what": "Pest tests",
+      "where": "tests/Feature/, tests/Unit/"
+    },
+    {
+      "what": "Factories",
+      "where": "database/factories/*.php"
+    }
+  ],
+  "docImpact": {
+    "endpoint": [
+      "(^|/)routes/",
+      "(^|/)openapi[^/]*\\.(ya?ml|json)$"
+    ],
+    "schema": [
+      "(^|/)database/migrations/",
+      "\\.sql$"
+    ]
+  },
+  "testIntegrity": {
+    "testPaths": [
+      "^tests/"
+    ],
+    "skipMarkers": [
+      "->skip(",
+      "->only(",
+      "->todo(",
+      "markTestSkipped(",
+      "markTestIncomplete("
+    ]
+  },
+  "security": {
+    "skills": [
+      "api-security",
+      "oauth2-passport"
+    ],
+    "riskPaths": [
+      "(^|/)app/(Policies|Http/(Middleware|Controllers))/",
+      "(^|/)routes/",
+      "(^|/)config/(auth|sanctum|cors|session)\\.php$",
+      "(^|/)composer\\.(json|lock)$"
+    ]
+  },
   "acceptance": "exercise the API routes over HTTP (curl / php artisan test)",
   "execWrapper": {
     "when": ".ddev/config.yaml",
     "command": "ddev exec",
-    "requiresRunning": "ddev describe"
+    "requiresRunning": {
+      "command": "ddev describe -j",
+      "jsonField": "raw.status",
+      "equals": "running"
+    }
   },
   "contractSync": {
     "routeListCommand": "php artisan route:list --json",

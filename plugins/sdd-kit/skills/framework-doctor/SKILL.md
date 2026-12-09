@@ -5,7 +5,7 @@ argument-hint: "[--verbose] [--fix]"
 allowed-tools: Bash, Read, Glob, Grep
 disable-model-invocation: true
 metadata:
-  version: 2.0
+  version: "2.0"
 ---
 
 # /framework-doctor
@@ -74,6 +74,18 @@ echo "MODE=$MODE INSTALL_DIR=$INSTALL_DIR"
 
 Both installed plugins (under `~/.claude/plugins/`) and `claude --plugin-dir <path>` resolve to a directory holding `.claude-plugin/plugin.json`, so either is reported as plugin mode. Never fall back to user mode because `~/.claude/skills/` happens to exist when either placeholder points into a plugin.
 
+Print one "Invoke as" line next to the reported mode. Plugin mode:
+
+```
+Invoke as: /<name> (plugin mode: /sdd-kit:<name> only when another skill shadows the name; workflow names need sdd-kit:<name>)
+```
+
+File-copy mode:
+
+```
+Invoke as: /<name>
+```
+
 Report the mode and the version: in plugin mode the `"version"` field of `${INSTALL_DIR}/.claude-plugin/plugin.json`, otherwise `${INSTALL_DIR}/.framework-version` when present.
 
 ### Phase 2: Run Checks
@@ -141,7 +153,7 @@ done < "$MANIFEST"
 A workflow is invoked by its `meta.name`, so a forked copy that kept the framework's name shadows or is shadowed by the original unpredictably.
 
 ```bash
-FRAMEWORK_WF="ship-feature create-spec fix-bug qa-and-docs tech-research greenfield-build"
+FRAMEWORK_WF="ship-feature create-spec fix-bug qa-and-docs tech-research greenfield-build security-audit"
 for f in .claude/workflows/*.js "$HOME/.claude/workflows/"*.js; do
   [ -f "$f" ] || continue
   name=$(grep -m1 -oE "name:[[:space:]]*['\"][^'\"]+['\"]" "$f" | sed -E "s/.*['\"]([^'\"]+)['\"]/\1/")
@@ -261,7 +273,7 @@ Classify every installed SDD Kit add-on. All problems here are WARN, never FAIL.
 - Preset (`plugin.json` with `dependencies`, no components): `<plugin> (preset): depends on <deps>; each installed|missing`. A missing dependency is a WARN.
 - Tool add-on (no `stack.json`, has components such as devenv, ops, design): `<plugin> (tool add-on): <n> skills, <m> agents present`. Each `skills:` preload that does not resolve is a WARN.
 
-When neither selection finds a stack add-on, print `[PASS] no stack add-ons installed` with the hints: `install.sh --stack=<key>` for file-copy installs, `/plugin install sdd-kit-laravel-nextjs@sdd-kit` (or one `sdd-kit-<stack>` add-on) for plugin installs. A core-only install is valid and is never a FAIL.
+When neither selection finds a stack add-on, print `[PASS] no stack add-ons installed` and run `bash "${CLAUDE_SKILL_DIR}/../../scripts/stack-hint.sh" --detect`, which prints `<key> <plugin>` for each stack whose markers match the project. For each line add the hint `/plugin install <plugin>@sdd-kit` (plugin installs) or `install.sh --stack=<add-on>` (file-copy installs), where `<add-on>` is `<plugin>` without its `sdd-kit-` prefix: one add-on can provide several stack keys, and install.sh takes the add-on name, not the key. When it prints nothing, add the generic hint: `install.sh --stack=<add-on>` or `/plugin install sdd-kit-<stack>@sdd-kit` for the stack you use, or `/new-stack` to declare your own. A core-only install is valid and is never a FAIL.
 
 **Mixed-mode shadowing.** When a plugin is enabled and a file-copy copy of the same component also exists, both load: skills load twice, agents shadow each other and kit hooks run twice. "Enabled" comes from `claude plugin list --json`: its `enabled` reflects `enabledPlugins` false entries from the project and local settings, so no separate settings merge is needed. Without the CLI, skip the check. Consider only enabled plugins whose id starts with `sdd-kit`.
 
@@ -282,7 +294,17 @@ done
 - `.claude/agents/<agent>.md` or `.claude/agents/<addon>/<agent>.md` (the layout `install.sh` writes for add-on agents) next to an enabled plugin that ships `<agent>` → WARN: "`<file>` shadows the plugin agent `<plugin>:<agent>`. Fix: delete `<file>`."
 - A kit hook script (for example `block-dangerous.sh`, or an add-on lint or test-first script such as `laravel-lint.sh`) wired both by an enabled plugin's `hooks/hooks.json` and in `.claude/settings.json` → one WARN listing all such scripts: "the hooks would run twice, and the plugin skills load a second time next to the file-copy skills. Fix: set `enabledPlugins` to false for the preset and each of its dependencies in `.claude/settings.json` (keep the file-copy install), or delete the entries naming these scripts from `.claude/settings.json` and the file-copy kit files."
 
-#### Check 13: Built-in Diagnostics
+#### Check 13: Node Version
+
+The gate planner (`trust-store.mjs`, which `/lint`, `/run-tests` and `verification-gates` run through `stack-trust/scripts/launch.cjs`) needs Node 18 or later. Run `node --version` and report:
+
+- Major 18 or later → `[PASS] Node: v<x> (18+ required)`.
+- Below 18 → `[FAIL] Node: v<x> (18+ required): not run (Node 18+ required, found v<x>). Fix: put Node 18+ first on PATH`. Every gate would be reported not run.
+- `node: command not found` or exit 127 → `[FAIL] Node: node not found on PATH. Fix: install Node 18+`.
+
+Check the `node` first on PATH, the one the skills call; a newer node elsewhere (nvm, a version manager shim that is not active) does not count.
+
+#### Check 14: Built-in Diagnostics
 
 Always end with a SKIP-style note recommending the Claude Code built-ins, which check what this skill cannot see from files alone:
 
@@ -304,9 +326,10 @@ Framework Health Check (project, v<version>)
 [PASS] MCP config: .mcp.json valid (3 servers)
 [PASS] Script permissions
 [PASS] Path integrity
-[PASS] Add-ons: no stack add-ons installed (--stack=<key> or /plugin install sdd-kit-laravel-nextjs@sdd-kit)
+[PASS] Add-ons: no stack add-ons installed (detected: <key>; /plugin install <plugin>@sdd-kit)
 [WARN] Golden Triangle: docs/context/ not found
 [PASS] Hooks wired and firing (block-dangerous exit=2)
+[PASS] Node: v22.4.1 (18+ required)
 [WARN] Settings: unknown key "autoReview" in .claude/settings.json (no effect)
 [WARN] Permissions: 143 allow rules in settings.local.json — run /fewer-permission-prompts
 [WARN] Memory: contradictory instructions
@@ -314,7 +337,7 @@ Framework Health Check (project, v<version>)
          ~/.claude/projects/.../memory/testing.md:3 "Always run tests via <wrapper command>"
 [SKIP] Also run /skill-doctor and /doctor prompt-audit
 
-Result: 6 passed, 6 warnings, 0 failures
+Result: 7 passed, 6 warnings, 0 failures
 ```
 
 In plugin mode the header names the plugin root, and the checks that only apply to file-copy installs are skipped:
@@ -331,9 +354,10 @@ Install: ~/.claude/plugins/cache/<marketplace>/sdd-kit/<version>
 [PASS] Path integrity
 [WARN] Golden Triangle: docs/context/ not found
 [SKIP] Hooks: loaded from the plugin's hooks/hooks.json — run /hooks to see them
+[FAIL] Node: v11.15.0 (18+ required): not run (Node 18+ required, found v11.15.0). Fix: put Node 18+ first on PATH
 [SKIP] Also run /skill-doctor and /doctor prompt-audit
 
-Result: 5 passed, 1 warning, 0 failures
+Result: 5 passed, 1 warning, 1 failure
 ```
 
 With `--fix`, also list what was fixed:

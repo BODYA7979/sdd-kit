@@ -1,17 +1,5 @@
 # 05 — Anatomy of an M spec: company reviews with moderation (HIRE-4)
 
-## Write and build the M spec in Codex
-
-Use `$sdd HIRE-4` with the company-review ticket text below. The spec size, EARS criteria, must-not-change rules, six clarification decisions and AC-to-test traceability are shared between hosts.
-
-```text
-$sdd HIRE-4
-```
-
-Keep the spec in `api/.ai/specs/spec-HIRE-4-company-reviews/` and name both repositories. Resolve the open questions before approving. The native runtime then drives `ship-feature` with that spec and the same repo/URL arguments as the Claude example. `$progress` replaces the story's `/workflows` status view; model aliases such as opus or sonnet in historical examples do not prescribe Codex models. The recorded source behavior and simulated outputs below remain examples to verify, not a passing result for your current run.
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 [Chapter 04](04-feature-accounts-and-roles.md) took HIRE-3 through the feature pipeline quickly.
 This chapter slows down and shows a whole M-size spec, one section at a time. HIRE-4 is a good
 example because it has everything an M spec can contain: a new table, six endpoints across three
@@ -52,7 +40,7 @@ claude
 ```
 
 There is no tracker connected, so `/sdd` cannot fetch HIRE-4 and asks for the text
-([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/SKILL.md), Step 1):
+([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md), Step 1):
 
 ```text
 > /sdd HIRE-4
@@ -87,7 +75,7 @@ Chapter 04 covers this friction. In Step 4 below the folder-creation loop runs i
 ## Step 1 — Size first
 
 `write-spec` classifies type and size before it reads any code
-([write-spec Step 1](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/write-spec/SKILL.md)). The size decides how much
+([write-spec Step 1](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/SKILL.md)). The size decides how much
 markdown the spec gets:
 
 ```text
@@ -107,9 +95,9 @@ markdown the spec gets:
 
 > **Kit friction F6: two repos do not make it L.** The L row of the sizing table lists
 > "multi-repo". Read literally, every api + web feature in this workspace would be L. The
-> write-spec template's own example settles it: its M spec has `stacks: [laravel, nextjs]`
-> ([spec-lite.template.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/write-spec/references/spec-lite.template.md)).
-> An api + web feature is the normal M shape. The other L signal is "new business rules", and it
+> write-spec template's own M example lists two stacks, `stacks: [<stack-key>, <stack-key>]`
+> ([spec-lite.template.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/references/spec-lite.template.md)), and
+> write-spec states the size with a reason the user can override. Alex keeps M. The other L signal is "new business rules", and it
 > doesn't apply either. BR-40 to BR-43 (one review per company, pending until moderated, only
 > approved reviews public, the average rule) were written and validated with Maya Chen in
 > chapter 02's [business-rules.md](artifacts/api/docs/context/business-rules.md). The spec cites
@@ -181,7 +169,7 @@ Both answers end up in AC-1 and AC-4.
 ## Step 4 — Create the folder atomically
 
 The spec id is `spec-<TICKET>-<slug>`, and the folder is created with `mkdir` **without** `-p`
-in a loop ([write-spec Step 4](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/write-spec/SKILL.md)). Here it runs
+in a loop ([write-spec Step 4](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/SKILL.md)). Here it runs
 inside `api/`:
 
 ```bash
@@ -370,14 +358,14 @@ directly.
 "Touch auth flows" is a Never because HIRE-3 just shipped them, and an agent wiring up
 `/reviews/mine` might "fix" the session helper on the way.
 
-How much of this reaches a background build? ship-feature's Spec phase extracts the approach and
-conventions from spec-lite and gives them to every Build agent, together with the Must-NOT-change
-list. Boundaries are not a separate field in that hand-off, and a background run can't stop to
-ask anyway. Boundaries mainly guide the human who approves the spec, anyone running
-`/execute-task` (which reads the spec files directly), and the reviewer of the PR. So anything
-the build itself must not cross should also be an MNC item or a task's **Verify** line. HIRE-4
-does this for its riskiest line: "any change to the company show payload" is both Ask first and
-MNC-1, so the Build agents see it and Acceptance checks it.
+How much of this reaches a background build? ship-feature's Spec phase reads the Always, Ask
+first and Never items, and every Build agent gets them with its task, together with the scope and
+the Must-NOT-change list. A background run can't stop to ask, so an Ask first item works as a stop
+sign: when a task can't be done without crossing one, the agent leaves the task undone and reports
+it as an owner step for a human. Boundaries also guide the human who approves the spec, anyone
+running `/execute-task` (which reads the spec files directly), and the reviewer of the PR. HIRE-4
+backs its riskiest line with a check as well: "any change to the company show payload" is both Ask
+first and MNC-1, so Acceptance verifies it.
 
 ### Technical context, decisions, dependencies
 
@@ -466,11 +454,14 @@ Two details are worth copying:
   stays unchanged and green", and the Boundaries forbid editing it. No new test is needed to
   prove that nothing moved.
 - **The manual steps point at a drafted `manual-test.md`.** `write-spec` drafts the file with the
-  `#step-N` anchors the Traceability table cites, and ship-feature's TestPlan phase later
-  rewrites it from the shipped code and fills any remaining manual cells.
+  `#step-N` anchors the Traceability table cites. ship-feature's TestPlan phase later updates it in
+  place from the shipped code, keeping any step a person already ticked, and its Close phase fills
+  any remaining manual cells.
 
-The verification gates list only commands that exist in each repo. These are the kit's STACKS
-registry entries for `laravel` and `nextjs`, plus `npm run build` because the spec adds routes:
+The verification gates list only commands that exist in each repo, as the repos' own scripts
+(`npm test` runs `vitest run`, `npm run build` runs `next build`). ship-feature runs the registry
+form of the same checks (`npx vitest run`, `npx next build`) plus one security gate per repo
+(`composer audit`, `npm audit`):
 
 ```markdown
 - backend (`api/`, laravel): `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --no-progress`, `php artisan test`
@@ -482,7 +473,7 @@ registry entries for `laravel` and `nextjs`, plus `npm run build` because the sp
 The author of a spec is the worst person to judge whether it is clear. `write-spec` spawns a
 **new** general-purpose agent and gives it nothing but the folder path. It gets no conversation
 summary and no ticket text
-([write-spec Step 6](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/write-spec/SKILL.md)):
+([write-spec Step 6](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/SKILL.md)):
 
 ```text
 Agent (general-purpose, fresh context):
@@ -592,7 +583,7 @@ see the rule text, so restate the essentials in the criterion, as AC-6 and AC-7 
 ## Step 7 — Hand off, then approve in /sdd
 
 `write-spec` ends with its hand-off block
-([write-spec Step 7](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/write-spec/SKILL.md)):
+([write-spec Step 7](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/write-spec/SKILL.md)):
 
 ```text
 Spec:   api/.ai/specs/spec-HIRE-4-company-reviews/   (size M, status draft)
@@ -604,10 +595,10 @@ Next:   /sdd spec-HIRE-4-company-reviews   (approve → ship-feature)
 ```
 
 `manual-test.md` is a draft with the `#step-N` anchors the spec cites. ship-feature's TestPlan
-phase rewrites it from the shipped code.
+phase updates it in place from the shipped code.
 
 Control returns to `/sdd` at Step 4b
-([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/SKILL.md)). It first checks Open questions: all
+([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md)). It first checks Open questions: all
 six are checked, so approval can be asked for. It summarizes in plain language and asks:
 
 ```text
@@ -652,7 +643,7 @@ the call and waits for a yes:
 
 ```js
 Workflow({
-  name: "ship-feature",
+  name: "sdd-kit:ship-feature",
   args: {
     spec: "api/.ai/specs/spec-HIRE-4-company-reviews",
     ticket: "HIRE-4",
@@ -662,7 +653,9 @@ Workflow({
 })
 ```
 
-`spec` is the repo-relative folder path because the session runs from the root. The resolver
+`sdd-kit:ship-feature` is the plugin-mode name; a file-copy install registers the bare
+`ship-feature` (chapter 01, F5). `spec` is the repo-relative folder path because the session runs
+from the root. The resolver
 looks in `./.ai/specs` and accepts "a full folder name or path" (friction F2, explained in
 chapter 04). Before saying yes, Alex starts both dev servers. The Visual phase needs a reachable
 URL, and the seeded data makes the review pages meaningful:
@@ -679,13 +672,14 @@ Route:    feature (confirmed)
 Ticket:   HIRE-4
 Spec:     api/.ai/specs/spec-HIRE-4-company-reviews/ (approved by Maya Chen, 2026-10-22T09:40:00Z)
 Launched: ship-feature — runs in the background; watch with /workflows
-Done when: gates green, converge finds no gaps, review APPROVED, acceptance re-walks the ticket's scenario
+Done when: SHIP — gates green, converge finds no gaps, no critical or major review finding,
+          securityReview.ran, acceptance re-walks the ticket's scenario
 ```
 
 ## Step 8 — ship-feature builds it
 
 The phases are described in the
-[ship-feature reference](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/references/ship-feature.md). In spec
+[ship-feature reference](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/ship-feature.md). In spec
 mode, Investigate and Spec-writing are skipped: the spec *is* the investigation. This is the run
 as `/workflows` shows it (simulated, abridged):
 
@@ -693,7 +687,8 @@ as `/workflows` shows it (simulated, abridged):
   Detect       api (laravel, tracked, feature/HIRE-4-company-reviews)
                web (nextjs, tracked, feature/HIRE-4-company-reviews)
   Spec         loaded spec-HIRE-4-company-reviews: 7 pending tasks, 11 AC, 3 MNC
-               status approved → in-progress
+  Prepare      backend and frontend stay on "feature/HIRE-4-company-reviews"
+               spec-HIRE-4-company-reviews status approved → in-progress
   Build        task 1 (laravel-backend-dev)  schema doc, migration, ReviewStatus, CompanyReview,
                                              Company::reviews(), CompanyReviewFactory ✓
                task 2 (laravel-backend-dev)  6 tests red → green; submit + mine ✓
@@ -703,16 +698,18 @@ as `/workflows` shows it (simulated, abridged):
                task 5 (nextjs-frontend-dev)  types, 6 registry entries, lib/api/reviews.ts, list page ✓
                task 6 (nextjs-frontend-dev)  ReviewForm, submitReviewAction, status card ✓
                task 7 (nextjs-frontend-dev)  /admin/reviews + actions ✓
-  Gates        api: pint --test ✓  phpstan ✓  php artisan test ✓ (13 new, all passing)
-               web: npm run lint ✓  npx tsc --noEmit ✓  npm test ✓
+  Gates        api: pint --test ✓  phpstan ✓  php artisan test ✓ (13 new, all passing)  composer audit ✓
+               web: npm run lint ✓  npx tsc --noEmit ✓  npx next build ✓  npx vitest run ✓  npm audit ✓
+               contract-sync ✓
   Converge     round 1: AC-1..AC-11 and MNC-1..MNC-3 covered; every task's Verify met — no gaps
   Visual       /companies/acme-robotics/reviews and /admin/reviews at 375/768/1440:
                form labels, error states, contrast OK
-  Review       4 dimensions → 3 candidate findings → 0 confirmed (see below)
+  Review       5 dimensions + deep security pass → 3 candidate findings → 0 confirmed (see below)
+  Fix          stopped (clean) after 0 round(s); fixed none; remaining none
   Acceptance   journey + 11 AC + 3 MNC → RESOLVED (see below)
   Docs         api/docs/api/api-contracts.md (error codes table)
-  TestPlan     api/.ai/specs/spec-HIRE-4-company-reviews/manual-test.md (10 steps);
-               Traceability manual cells filled; status → done
+  TestPlan     api/.ai/specs/spec-HIRE-4-company-reviews/manual-test.md (10 steps)
+  Close        Traceability manual cells filled; status → done
   Report       SHIP
 ```
 
@@ -735,8 +732,8 @@ entries in [endpoints.ts](artifacts/web/lib/api/endpoints.ts) (task 5), and six 
 [api-contracts.md](artifacts/api/docs/api/api-contracts.md) (task 4, whose Verify item names the
 contract doc).
 
-The Gates line shows only the registry commands. The spec adds routes, so the `npm run build` its
-boundaries ask for is a Verify item for the Build agent or a manual step, as in chapter 08.
+The Gates line shows the registry commands. Its Build gate (`npx next build`) is the
+`npm run build` the spec's gate list asks for, so the new routes compile inside the run.
 
 ### Converge: nothing to append
 
@@ -749,10 +746,13 @@ comes from.
 
 ### Review: a finding the panel refutes
 
-Four reviewers (correctness, security, performance, design) read the diff on the deep tier. Every
-finding then goes to a panel of three verifiers on the standard tier. Each verifier tries to
-refute the finding through one lens: correctness, reproducibility or severity. A finding is
-confirmed only if at least two of the three say it is real. One correctness finding shows why
+Five reviewers (correctness, security, performance, design, tests) read the diff on the deep tier,
+and a deep security pass reads the controllers and routes it touches. HIRE-4's frontmatter lists no
+`brs`, so no business-rules reviewer joins. Every finding then goes to two verifiers on the standard
+tier, one per lens: correctness and
+reproducibility. Each tries to refute it. When they disagree, or one returns nothing, a third
+verifier weighs the severity and breaks the tie. A finding is confirmed only when two votes say
+it is real. One correctness finding shows why
 the panel exists:
 
 ```text
@@ -766,8 +766,7 @@ the panel exists:
   verify:reproducibility real=false ListCompanyReviewsTest "reports the average of approved
                                     ratings only" seeds a pending 1 and a rejected 1 next to
                                     4,4,4,5 and asserts 4.3; it passes.
-  verify:severity       real=false  even if true, it would be caught by the existing test.
-  → refuted (0/3) — dismissed
+  → refuted (0/2, no tie-break needed) — dismissed
 ```
 
 The reviewer read the service and stopped one layer too early. The verifiers opened the
@@ -800,17 +799,20 @@ and adds one step per AC and one per MNC:
   resolved: true
 ```
 
-The browser walk itself happened in the Visual phase (Playwright, with Claude in Chrome as the fallback), and the human version is
+Visual and Acceptance both drive the browser (Playwright, with Claude in Chrome as the fallback).
+Visual checks how the pages look; Acceptance walks the journey above in the running app while it
+traces each hop through the code, which is the check that the page, the action and the API
+actually connect. The human version is
 [manual-test.md](artifacts/api/.ai/specs/spec-HIRE-4-company-reviews/manual-test.md) steps 3 and
-4. Acceptance is the check that the page, the action and the API actually connect.
+4.
 
 ### TestPlan and status
 
-TestPlan writes `manual-test.md` with real values: the seeded accounts, the exact review text,
-a `curl … | jq '.data | keys'` for MNC-1, and a rollback note. It then fills the manual cells in
-the Traceability table and sets `status: done`. The status moved through the full lifecycle:
-`draft` (write-spec), `approved` (/sdd), `in-progress` (ship-feature Spec phase), `done`
-(TestPlan, only because the run is shippable).
+TestPlan updates `manual-test.md` with real values: the seeded accounts, the exact review text,
+a `curl … | jq '.data | keys'` for MNC-1, and a rollback note. The Close phase then fills the
+manual cells in the Traceability table and sets `status: done`. The status moved through the full
+lifecycle: `draft` (write-spec), `approved` (/sdd), `in-progress` (ship-feature's Prepare phase),
+`done` (Close, only because the run is shippable).
 
 Alex runs steps 3, 4, 6 and 7 himself before opening PRs. A SHIP verdict means the pipeline is
 satisfied, not that a human has looked at the page.

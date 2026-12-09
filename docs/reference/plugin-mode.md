@@ -1,66 +1,91 @@
-# Installation modes and host boundaries
+# Plugin mode vs file-copy mode
 
-SDD Kit has **two Claude installation modes** and a **native Codex plugin**. Select a host first; file-copy mode is a Claude feature. For runnable setup steps, use [installation](installation.md), [Claude](../hosts/claude.md) or [Codex](../hosts/codex.md).
+SDD Kit installs in two ways. Both ship the same agents, skills, workflows, and hook
+scripts, but Claude Code treats plugin components differently from project files. This page
+covers what changes and which guardrails need extra care.
+
+This page is about Claude Code. For Codex and Cursor, see [hosts.md](hosts.md); their plugin and file-copy installs are in [hosts.md](hosts.md#install-on-codex-and-cursor).
 
 ## Choosing a mode
 
-| | Claude plugin | Claude file copy | Codex plugin |
-| --- | --- | --- | --- |
-| Entry point | Marketplace, or local `--plugin-dir` | `install --host claude --project` / `--user` | `install --host codex` |
-| Package choice | Core and optional add-ons | Core selection plus stack/tool add-ons | All first-party skills bundled |
-| Skill syntax | `/sdd-kit:sdd` | `/sdd` | `$sdd` |
-| Updates | Host marketplace/plugin update | Re-run installer after preview | Rebuild and reinstall reviewed checkout |
-| Editable kit files | Change source, then package | Installed `.claude/` files; keep backups on update | Change shared/adapter source, then rebuild |
-| Project context | Create/merge separately | Creates templates when absent in project mode | Create/merge `AGENTS.md` separately |
-| Runtime | Claude workflow runner | Same Claude runner | Native MCP job bridge and Codex workers |
-| Hook wiring | Plugin hook definitions | Merged project/user settings | Generated native event adapter; exact-definition trust required |
-| External tools | Core plugin MCP configuration | Merged project MCP configuration | Core MCP defaults plus native workflow bridge |
+| | Plugin mode | File-copy mode |
+|---|---|---|
+| Install | `/plugin marketplace add <repo>` then `/plugin install <name>@sdd-kit`, or `claude --plugin-dir <path>` | `/path/to/sdd-kit/install.sh --project` (or `--user`) |
+| Updates | `/plugin update`, same version for the whole team | Re-run the installer; `--dry-run` shows the diff |
+| Hooks | `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}` | `.claude/settings.json` with `$CLAUDE_PROJECT_DIR` |
+| Permissions and env | Not applied from the plugin (see below) | `.claude/settings.json` |
+| MCP servers | The plugin's root `.mcp.json` starts `context7` and Playwright MCP; the workflows' browser steps use it with no project entry, see [Playwright in plugin mode](installation.md#playwright-in-plugin-mode) | Project `.mcp.json` with the same two, merged, never overwritten |
+| Names | Bare: `/sdd` (namespaced `/sdd-kit:sdd` only for a shadowed name) | Bare: `/sdd` |
+| Project context | `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/` are **not** installed | Installer creates them from templates when absent (`--project` only) |
+| Best for | Teams that want one pinned version | Projects that customize agents, or need agent-level guardrails |
 
-The common source contract is documented in [architecture](../architecture.md). The [host comparison](../hosts/compare.md) covers commands, rules, trust and recovery.
+You can combine them: install the plugin for components, then fetch the project-context
+templates once, as in [GETTING-STARTED, section 2](getting-started.md#2-give-claude-your-project-context). Plugins never load a `CLAUDE.md` from the plugin itself, so
+project context always lives in the project.
 
-## Shared content, different packaging
+## Add-on plugins
 
-`plugins/` contains the authoritative core and add-on components. `share/` contains shared templates, installer resources and configuration examples. The Claude packager copies them without rewriting behavior. The Codex packager retains originals for provenance, adapts host-facing paths/frontmatter, and adds native runtime, stack-trust, scaffolding and doctor overlays.
+The marketplace publishes the core plugin and the optional add-ons; the install commands are in [INSTALLATION.md](installation.md#plugin-mode).
 
-| Package | Source path | Claude | Codex |
-| --- | --- | --- | --- |
-| Core | `plugins/sdd-kit/` | Install core | Bundled |
-| Laravel / Next.js | `plugins/sdd-kit-laravel/`, `plugins/sdd-kit-nextjs/` | Select add-ons or preset | Skills, roles and resources bundled |
-| Devenv / ops / design | Corresponding `plugins/sdd-kit-*/` directories | Optional add-ons | First-party skills/roles bundled |
-| Drupal / iOS | Corresponding `plugins/sdd-kit-*/` directories | Optional early add-ons | Skills/resources bundled; same early maturity |
-| Laravel + Next.js preset | `plugins/sdd-kit-laravel-nextjs/` | Dependency-only package | No separate native preset required |
+In file-copy mode the same add-ons install with `/path/to/sdd-kit/install.sh --project --stack=laravel,nextjs --with=ops`. Stack add-on skills are namespaced by their own plugin, for example `/sdd-kit-laravel:laravel-12`. Rules and third-party fragments of an add-on are file-copy only.
 
-An included skill is not an installed framework or external integration. Optional service setup remains host- and project-specific.
+Every plugin component is namespaced under its plugin name, and you type the bare skill name (`/sdd`); use the namespaced form only when another skill shadows it ([naming rule](installation.md#namespacing)):
 
-## Project context and rules
+- Skills: `<plugin>:<skill>`, for example `/sdd-kit:sdd` or
+  `/sdd-kit-ops:deploy`.
+- Agents: `<plugin>:<agent>`. Skills and agents are one level deep, so
+  `src/agents/adversarial-reviewer.md` loads as `sdd-kit:adversarial-reviewer`. Workflows try
+  the form that matches the detected install first (the namespaced name for a core agent, and
+  for a stack specialist in plugin mode, whose plugin comes from the stack manifest's
+  `agent.plugin`), then the other form, so they work in both modes. A script that names an agent
+  exactly must use the scoped name in plugin mode.
 
-Keep shared facts in `AGENTS.md`. Claude's `CLAUDE.md` imports it; Codex reads it directly. Neither plugin install writes application context for you. The Claude project file-copy installer creates missing templates and leaves existing context intact.
+## Limitation: ignored agent frontmatter
 
-Claude area rules live in `.claude/rules/`. Codex SDD reads bundled rules and `.codex/rules/*.md` through its provider mapping when paths match. These Markdown rules are instructions, not a replacement for the host's permission controls. Do not rename a settings file and assume it has migrated between hosts.
+Claude Code ignores these frontmatter fields on agents loaded from a plugin:
 
-## Permissions and plugin settings
+- `hooks`
+- `mcpServers`
+- `permissionMode`
+- `initialPrompt`
 
-The kit's sample Claude permission and environment configuration is not automatically granted by installing a plugin. Permissions belong to the host's applicable user/project settings. Likewise, Codex installation does not trust hook definitions, approve custom stacks or authorize publishing work.
+The agent still loads; the field silently has no effect. Anything security-sensitive placed
+there (a Bash guard that blocks `migrate:fresh`, a read-only `permissionMode: plan` reviewer,
+an agent-only MCP server) is **off** in plugin mode.
 
-A role's declared restrictions and the host's actual capabilities both matter. Independent review needs a fresh context and evidence; a label such as "read-only reviewer" is not proof that the host prevented every write. Consult the current [Claude plugin documentation](https://code.claude.com/docs/en/plugins) and [Codex plugin documentation](https://developers.openai.com/plugins/build/plugins) for host-managed capabilities.
+**Kit status.** No agent in `src/agents/` or `src/plugins/*/agents/` currently uses
+these fields, so nothing breaks today. To re-check:
 
-## Hooks and verification
+```bash
+grep -rlE '^(hooks|mcpServers|permissionMode|initialPrompt):' src/agents src/plugins/*/agents
+```
 
-Both packages reuse the original guards, but their event inputs differ. Claude guards consume Claude events. Codex normalizes native patches and lifecycle events before invoking applicable guards; shell writes are outside patch-specific guard coverage.
+**Rule for new agents.** Don't put guardrails in agent frontmatter. Put them in:
 
-The native adapter uses explicit completion review in place of Claude prompt-based hook judgment. It does not have equivalent per-job token accounting. The [host contract](../../adapters/codex/skill-overlays/sdd-runtime/references/compatibility.md) lists these limits.
+1. **Global hooks** in `hooks/hooks.json` (plugin) / `.claude/settings.json` (file-copy).
+   Plugin hooks work in plugin mode and apply to the whole session, including subagents.
+2. **`tools` / `disallowedTools`** in agent frontmatter. These are honored in plugin mode,
+   so a read-only reviewer should drop `Write`/`Edit`/`Bash` instead of relying on `permissionMode`.
+3. **File-copy install** for the rare agent that truly needs its own hooks or MCP servers.
+   Document that requirement in the agent's description.
 
-Check actual execution with the host doctor and hook UI. A successful build, a hook definition on disk or an MCP tool listing is not live hook/browser acceptance.
+## Limitation: no plugin permissions or env
 
-## Avoid duplicate installations
+A plugin's root `settings.json` only applies `agent` and `subagentStatusLine`; other keys are
+dropped at load, so the kit ships none. The permissions lists and `env` of your project are
+yours to set.
 
-In Claude, combining a globally enabled plugin with a project file-copy installation can load duplicate components and hooks. Choose one for that project and disable the other, including the preset's dependencies. Do not remove project-owned rules or context while cleaning up kit components.
+The global hooks still run, so command blocking goes through `scripts/block-dangerous.sh`
+in both modes. To add a deny list, put it in the project's `.claude/settings.json` (shared
+with the team) or `~/.claude/settings.json` (personal); the stack-neutral entries are in
+[CONFIGURE, Permissions and sandboxing](configure.md#permissions-and-sandboxing).
 
-A separate Codex installation can coexist with Claude because host settings and runtime state differ. Share project specs and documentation; coordinate edits and hand off completed evidence rather than active workers.
+## Hooks that run in both modes
 
-## Source references
+All of the kit's hooks are global, so plugin mode keeps them: the core's in `hooks/hooks.json`
+and each add-on's in its own `hooks/hooks.json`. Every hook, with what it does and how to tune or
+disable it, is in [src/hooks/README.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/share/hooks/README.md).
 
-- [Claude packaging](../../adapters/claude/build.mjs#L5)
-- [Codex packaging and overlays](../../adapters/codex/build.mjs#L29)
-- [Claude context creation](../../install.sh#L899)
-- [Codex provider mapping](../../adapters/codex/skill-overlays/sdd-runtime/SKILL.md#L10)
+## Verifying an install
+
+The checks for both modes are in [INSTALLATION, Verifying an install](installation.md#verifying-an-install).

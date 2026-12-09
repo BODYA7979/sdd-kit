@@ -1,17 +1,5 @@
 # 10 — Shipped code: a traceable QA plan and docs for the public browse journey (HIRE-10)
 
-## Document the shipped journey in Codex
-
-Ask for the same shipped-code route, with explicit cross-repo scope:
-
-```text
-$sdd HIRE-10: Create a QA plan and documentation for the shipped Hireboard browse journey in api/ and web/. Use the scope and criteria below; verify claims against current code.
-```
-
-`qa-and-docs` runs through the native bridge and returns traceability, documentation and a grader verdict. Criteria inferred from implementation still need human validation. Put common facts in the same docs/context and API documentation paths, with `AGENTS.md` pointing to them. A QA plan is not proof that its manual scenarios ran; distinguish written steps, automated checks and actual browser observations in the report.
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 **Route:** `shipped` → `qa-and-docs` workflow
 **Date in the story:** 2026-11-03
 **Session:** inside `web/`, with `api/` added
@@ -25,7 +13,7 @@ Four separate pipelines built the anonymous journey, and no spec covers all of i
 
 | Piece | Shipped by | Chapter | Existing test notes |
 |-------|-----------|---------|---------------------|
-| Job search and filters | greenfield-build (HIRE-1) | [02](02-greenfield-first-slice.md) | `api/docs/manual-test.md` (slice handoff) plus Pest and Vitest tests |
+| Job search and filters | greenfield-build (HIRE-1) | [02](02-greenfield-first-slice.md) | `api/docs/manual-test.md` (greenfield-build's test plan, moved there in chapter 02) plus Pest and Vitest tests |
 | Job detail | greenfield-build (HIRE-1) | [02](02-greenfield-first-slice.md) | same |
 | Careers page | ship-feature, S spec (HIRE-7) | [08](08-careers-page-s-spec-and-trivial-change.md) | `web/.ai/specs/spec-HIRE-7-company-careers-page/manual-test.md` |
 | Salary on job cards | /simple-task, no spec (HIRE-8) | [08](08-careers-page-s-spec-and-trivial-change.md) | none |
@@ -94,10 +82,10 @@ Alex accepts. Background workflows can't stop to ask questions, so `/sdd` gather
   ❯ backend: ../api, frontend: .
 ```
 
-Alex picks `paths` and lists the journey's files. Paths resolve from the session's directory, so the backend globs start with `../api/`. Before any `Workflow` call, `/sdd` shows the exact call it will make:
+Alex picks `paths` and lists the journey's files. Paths resolve from the session's directory, so the backend globs start with `../api/`. Before any `Workflow` call, `/sdd` shows the exact call it will make (the plugin-mode name; a file-copy install registers the bare `qa-and-docs`, chapter 01, F5):
 
 ```js
-Workflow({ name: "qa-and-docs", args: {
+Workflow({ name: "sdd-kit:qa-and-docs", args: {
   paths: [
     "app/jobs/page.tsx",
     "app/jobs/[id]/page.tsx",
@@ -130,7 +118,7 @@ Launched: qa-and-docs — runs in the background; watch with /workflows
 Done when: grader passes the coverage and phantom-link gates; a human reviews before publishing
 ```
 
-The phases, the args table and the done-definition for this route are in [references/qa-and-docs.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/references/qa-and-docs.md). [USAGE-EXAMPLES §4](../../reference/usage-examples.md#4-qa-plan-and-docs-for-shipped-code) shows the same route with other kinds of scope.
+The phases, the args table and the done-definition for this route are in [references/qa-and-docs.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/references/qa-and-docs.md). [USAGE-EXAMPLES §4](../../reference/usage-examples.md#4-qa-plan-and-docs-for-shipped-code) shows the same route with other kinds of scope.
 
 ## Step 3 — What the phases do
 
@@ -143,7 +131,7 @@ Grade          completeness / helpfulness / truthfulness; coverage + phantom-lin
 Report         coverage matrix + grade + artifact paths
 ```
 
-Workflow log, abridged and simulated. The line formats match the `log()` calls in `plugins/sdd-kit/workflows/qa-and-docs.js`:
+Workflow log, abridged and simulated. The line formats match the `log()` calls in `src/workflows/qa-and-docs.js`:
 
 ```
 [Detect]   Detect: frontend:nextjs, backend:laravel (cross-repo)
@@ -282,7 +270,7 @@ Nothing changed in `api/`, so there is only one PR.
 
 ## Variations
 
-- **One spec covers the scope.** From the same `web/` session, `Workflow({ name: "qa-and-docs", args: { spec: "HIRE-7", repos: { backend: "../api", frontend: "." } } })` uses the spec's acceptance criteria verbatim (`source: spec`, nothing to validate) and writes `qa-plan.md` *inside the spec folder* instead of `docs/qa/`. With a spec as scope, the plan stays with the spec it was traced from.
+- **One spec covers the scope.** From the same `web/` session, `Workflow({ name: "sdd-kit:qa-and-docs", args: { spec: "HIRE-7", repos: { backend: "../api", frontend: "." } } })` uses the spec's acceptance criteria verbatim (`source: spec`, nothing to validate) and writes `qa-plan.md` *inside the spec folder* instead of `docs/qa/`. With a spec as scope, the plan stays with the spec it was traced from.
 - **Started from the workspace root.** The workflow still runs, but `docs/qa/qa-plan-<date>.md` lands in `~/work/hireboard/docs/qa/`, which no repo tracks. Move the file into a repo, or start inside the owning repo as in Step 1.
 - **A single repo with one release window.** `{ gitRange: "v1.4.0..v1.5.0" }` scopes the run to what changed in that range. Use `paths` when the journey spans repos.
 

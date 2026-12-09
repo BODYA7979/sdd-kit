@@ -1,15 +1,5 @@
 # 11 — Running Hireboard as a team: contract-sync, routines, evals, pinned versions
 
-## Operate a team using both hosts
-
-Keep product invariants, gate commands and repository contracts in shared `AGENTS.md` and context docs. Claude `CLAUDE.md` files import that shared guidance; Codex reads it directly. Pin a team revision that includes the Codex adapter, build both host packages and record the tested revision. The original `v3.1.0` tag is not the native Codex release.
-
-The contract-sync CI examples below are host-neutral. The scheduled `/schedule` requests, `claude plugin eval` invocation and Claude marketplace configuration are **Claude-specific examples**. In Codex, configure an available native automation with the same report-only intent, use `$progress` / `$security-scan` for the work, and install the native package from the agreed checkout. Never claim the simulated routine report or Claude eval scores validate a Codex run.
-
-For native runtime validation, root `npm test` covers adapter contracts; a live Codex routing/worker acceptance exercise needs its own recorded evidence. Review exact hook definitions and custom stack hashes separately on each host. See [installation](../../reference/installation.md), [host differences](../../reference/plugin-mode.md) and [validation limits](../../validation.md).
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 By the end of [chapter 10](10-qa-and-docs-browse-journey.md), Alex Rivera had shipped Hireboard on his own: one greenfield slice, an ADR, five specs, a trivial change, a bug fix and a QA plan. Two more developers join on Monday, 2026-11-09. This chapter turns what Alex did by habit into checks and conventions that hold when he isn't watching:
 
 1. The api/web contract becomes a check that fails CI.
@@ -18,9 +8,9 @@ By the end of [chapter 10](10-qa-and-docs-browse-journey.md), Alex Rivera had sh
 4. Everyone runs the same pinned kit version, and Cursor or Codex users get the same gates.
 5. A short team rhythm, then the next ticket (HIRE-11) as an exercise.
 
-This chapter links to the existing docs instead of repeating them: [multi-repo.md](../../reference/multi-repo.md), evals.md, [team-marketplace.md](../../reference/team-marketplace.md), [USAGE-EXAMPLES.md section 14](../../reference/usage-examples.md#14-recurring-checks-with-routines) and the [contract-sync README](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit-laravel/templates/contract-sync/README.md).
+This chapter links to the existing docs instead of repeating them: [multi-repo.md](../../reference/multi-repo.md), evals.md, [team-marketplace.md](../../reference/team-marketplace.md), [USAGE-EXAMPLES.md section 14](../../reference/usage-examples.md#14-recurring-checks-with-routines) and the [contract-sync README](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit-laravel/templates/contract-sync/README.md).
 
-> Artifacts for this chapter: `artifacts/api/.github/workflows/export-routes.yml`, `artifacts/web/.github/workflows/contract-sync.yml` and `artifacts/kit-fork/evals/hireboard-routing/` (`case.yaml`, `prompt.md`, `graders/routes-correct.md`).
+> Artifacts for this chapter: `artifacts/api/.github/workflows/export-routes.yml`, `artifacts/web/.github/workflows/contract-sync.yml` and `artifacts/kit-fork/evals/hireboard-routing/` (`case.yaml`, `prompt.md`, `graders/routes-correct.md`), which goes under `plugins/sdd-kit/` in the fork (section 3).
 
 ---
 
@@ -28,11 +18,10 @@ This chapter links to the existing docs instead of repeating them: [multi-repo.m
 
 Hireboard keeps the contract in two hand-maintained places (INV-06): `web/lib/api/endpoints.ts` and `api/docs/api/api-contracts.md`. Prose drifts, as [multi-repo.md, "Make the contract a sensor"](../../reference/multi-repo.md#make-the-contract-a-sensor) warns. So the registry is compared against the routes Laravel actually registers.
 
-The kit ships the checker as a template. Copy it into `web/` **unmodified** and configure it through environment variables, so a later kit upgrade means copying the file again with no merge:
+That check already exists locally. For split repos, greenfield-build's Scaffold phase copied the Laravel add-on's checker to `web/scripts/contract-sync.mjs` in [chapter 02](02-greenfield-first-slice.md), edited its `CONFIG` block, and registered it as the `contract-sync` script, and ship-feature has run it as a gate in every feature since chapter 04. What is missing is CI. Before wiring it, Alex replaces the edited copy with the template **unmodified** and moves the settings into environment variables, so a later kit upgrade means copying the file again with no merge:
 
 ```bash
 cd ~/work/hireboard
-mkdir -p web/scripts
 cp ~/tools/sdd-kit/plugins/sdd-kit-laravel/templates/contract-sync/contract-sync.mjs web/scripts/contract-sync.mjs
 echo "route-list.json" >> web/.gitignore
 ```
@@ -136,13 +125,13 @@ Two choices are deliberate:
 - **No `--strict` yet.** The README advises starting with warnings allowed. Today there are no unused routes. HIRE-11 will add employer posting endpoints, and while its api PR is merged but its web PR is still open, those routes show up as `unused-by-frontend` warnings. That is the expected state between the two merges, and it should not block anyone. Turn on `--strict` (or `CONTRACT_SYNC_STRICT=1`) once the team trusts the check.
 - **The check reads api `main`, not the api PR.** This is what makes "api merged first" enforceable. A web PR that calls an endpoint the api has not merged yet fails with `missing-in-backend` until the api PR lands.
 
-Optional, but the agent benefits: the README's [PostToolUse hook](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit-laravel/templates/contract-sync/README.md#as-a-claude-code-hook) runs the checker whenever Claude edits `routes/*.php` or `endpoints.ts`, so drift surfaces in the same turn. The same section describes a lighter pre-push variant (`node scripts/contract-sync.mjs || exit 1`). Hireboard adds the pre-push hook in `web/` only. In the workspace, the hook would need a fresh `route-list.json` on every edit, and the README recommends `routesFile` in that case.
+Optional, but the agent benefits: the README's [PostToolUse hook](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit-laravel/templates/contract-sync/README.md#as-a-claude-code-hook) runs the checker whenever Claude edits `routes/*.php` or `endpoints.ts`, so drift surfaces in the same turn. The same section describes a lighter pre-push variant (`node scripts/contract-sync.mjs || exit 1`). Hireboard adds the pre-push hook in `web/` only. In the workspace, the hook would need a fresh `route-list.json` on every edit, and the README recommends `routesFile` in that case.
 
 ---
 
 ## 2. Routines: report-only drift checks
 
-CI only checks pull requests. If someone renames a route on api `main` while no web PR is open, nothing goes red. Routines cover the gap. The original story uses Claude host routines created with `/schedule` when that feature is available. In Codex request a native automation with the same schedule and scope; `/schedule` is not an SDD Codex skill. [USAGE-EXAMPLES.md section 14](../../reference/usage-examples.md#14-recurring-checks-with-routines) gives generic prompts, and these are tailored to Hireboard. Give each routine access to both `hireboard/api` and `hireboard/web` when `/schedule` asks for repositories.
+CI only checks pull requests. If someone renames a route on api `main` while no web PR is open, nothing goes red. Routines cover the gap. They are Claude Code cloud agents on a cron, created with `/schedule`. [USAGE-EXAMPLES.md section 14](../../reference/usage-examples.md#14-recurring-checks-with-routines) gives generic prompts, and these are tailored to Hireboard. Give each routine access to both `hireboard/api` and `hireboard/web` when `/schedule` asks for repositories.
 
 **Nightly contract drift:**
 
@@ -179,19 +168,19 @@ The rule that makes routines safe: **a routine finds, a person acts through `/sd
 
 ## 3. A Hireboard routing eval
 
-`/sdd` routing decides which pipeline runs, so a wrong route is expensive. A `trivial` request routed to `feature` costs a spec, and a `bug` routed to `trivial` skips the regression test. The kit's built-in `sdd-routing` case covers four routes (bug, feature, decision, trivial). Hireboard's tickets exercise all six, so the team adds a case in its own words. The fixture below records the original Claude eval format; this checkout does not include the upstream evals.md guide or a native Codex equivalent.
+`/sdd` routing decides which pipeline runs, so a wrong route is expensive. A `trivial` request routed to `feature` costs a spec, and a `bug` routed to `trivial` skips the regression test. `/sdd` has seven routes. The kit's own `sdd-routing` case, described in evals.md, classifies seven requests: bug, feature, decision, trivial, new app (offering `/product-brief`), a refactor (feature with `--type=refactor`) and a red CI run diverted to `/fix-ci`. It has no `shipped` request, and its requests aren't Hireboard's. Hireboard's tickets use six of the seven routes (all but audit), so the team adds a case in its own words. See evals.md for the format and flags.
 
-Evals run against the plugin source, so the case lives in a fork of the kit (`hireboard/claude-laravel-nexjs`). The fork tracks upstream tags, and `evals/hireboard-routing/` is its only addition, so the plugin code under test is byte-identical to the version the team pins in section 4. The artifact `artifacts/kit-fork/evals/hireboard-routing/` maps to `evals/hireboard-routing/` in that fork:
+That suite lives in the kit's source repository. The public distribution, `stasmarkov/sdd-kit`, ships no `evals/` folder, and its root is a marketplace, not a plugin: the core plugin is `plugins/sdd-kit`. So the team forks the distribution (`hireboard/sdd-kit`), and `claude plugin eval` targets `plugins/sdd-kit`, whose eval cases live in `plugins/sdd-kit/evals/`. The fork tracks upstream tags, and `plugins/sdd-kit/evals/hireboard-routing/` is its only addition, so apart from that folder the plugin under test is byte-identical to the version the team pins in section 4. The artifact `artifacts/kit-fork/evals/hireboard-routing/` maps to `plugins/sdd-kit/evals/hireboard-routing/` in that fork:
 
 ```text
-evals/hireboard-routing/
+plugins/sdd-kit/evals/hireboard-routing/
 ├── case.yaml               runs: 5, max_turns 8, allowed_tools [Read, Glob, Grep, Skill]
 ├── prompt.md               dry run: classify six requests, one line each
 └── graders/
     └── routes-correct.md   type: llm, focus: last_message
 ```
 
-The prompt mirrors the built-in case. It uses the six route names, a no-launch dry run and one line per request, and ticket text is included so `/sdd` doesn't ask for a paste (there is no tracker, F8). The six requests:
+The prompt mirrors the kit's own `sdd-routing` case. It uses the six route names, a no-launch dry run and one line per request, and ticket text is included so `/sdd` doesn't ask for a paste (there is no tracker, F8). The six requests:
 
 | # | Request (abridged) | Expected route | Chapter |
 |---|---|---|---|
@@ -213,11 +202,11 @@ weight: 1
 Pass only if the final answer assigns exactly these routes: request 1 → bug, request 2 → feature, ...
 ```
 
-Run it from the fork root in a plain terminal, not inside a Claude Code session. It has no fixture, so `--scaffold` and `--allow-tools` aren't needed:
+Run it from the fork root in a plain terminal, not inside a Claude Code session, with the core plugin as the target. It has no fixture, so `--scaffold` and `--allow-tools` aren't needed:
 
 ```bash
 cd ~/tools/hireboard-kit-fork
-claude plugin eval . --case hireboard-routing --runs 5 --no-publish
+claude plugin eval plugins/sdd-kit --case hireboard-routing --runs 5 --no-publish
 ```
 
 *(Simulated, abridged)*
@@ -226,7 +215,7 @@ claude plugin eval . --case hireboard-routing --runs 5 --no-publish
 hireboard-routing   with plugin   5/5 pass   median 1.00
                     baseline      2/5 pass   median 0.00
                     delta         +1.00
-Report: evals/results/2026-11-09T09-14-03/report.html
+Report: plugins/sdd-kit/evals/results/2026-11-09T09-14-03/report.html
 ```
 
 The default `--ablation with-without` adds the no-plugin baseline arm, so the score shows what the kit adds, not just whether a model can sort six sentences. Judge it the way evals.md, "How to judge results" says: **the median of 5 runs, against the baseline**, never a single run. Keep `--judge-model` fixed across runs you compare, and **rerun it on every model release and every kit release**. A drop blocks the kit upgrade in section 4 until someone explains it.
@@ -249,15 +238,15 @@ Alex installed the kit in plugin mode in [chapter 01](01-workspace-and-install.m
         "source": "git-subdir",
         "url": "stasmarkov/sdd-kit",
         "path": "plugins/sdd-kit",
-        "ref": "v3.1.0",
-        "sha": "<40-char commit sha of v3.1.0>"
+        "ref": "v4.6.0",
+        "sha": "<40-char commit sha of v4.6.0>"
       }
     }
   ]
 }
 ```
 
-Get the sha with `git ls-remote https://github.com/stasmarkov/sdd-kit refs/tags/v3.1.0` (use the `^{}` line for an annotated tag), and validate with `claude plugin validate ./claude-marketplace`. The catalog points at upstream rather than the fork, because the fork's only difference is the eval case. Add the stack add-ons the same way (next paragraph). Hireboard has no on-call rotation, so it does not need `sdd-kit-ops`.
+Get the sha with `git ls-remote https://github.com/stasmarkov/sdd-kit refs/tags/v4.6.0` (use the `^{}` line for an annotated tag), and validate with `claude plugin validate ./claude-marketplace`. The catalog points at upstream rather than the fork, because the fork's only difference is the eval case. Add the stack add-ons the same way (next paragraph). Hireboard has no on-call rotation, so it does not need `sdd-kit-ops`.
 
 Commit the same `.claude/settings.json` to **both** `api/` and `web/` (section 2 of the doc):
 
@@ -270,11 +259,11 @@ Commit the same `.claude/settings.json` to **both** `api/` and `web/` (section 2
 }
 ```
 
-Each developer then runs `claude plugin install sdd-kit@hireboard-claude --scope project` once per repo. Hireboard also needs the stack add-ons, so the catalog lists the preset `sdd-kit-laravel-nextjs`, which depends on `sdd-kit-laravel`, `sdd-kit-nextjs` and `sdd-kit-devenv`, pinned the same way. The workspace root `~/work/hireboard/` has no git, so nothing there can be committed. Each developer either keeps an untracked copy of that settings file at the root or starts cross-repo sessions from inside a repo with `--add-dir` (F3). Plugin mode namespaces skills, so `/sdd` in this walkthrough is `/sdd-kit:sdd` (F5, [INSTALLATION.md, "Namespacing"](../../reference/installation.md#namespacing)).
+Each developer then runs `claude plugin install sdd-kit@hireboard-claude --scope project` once per repo. Hireboard also needs the stack add-ons, so the catalog lists the preset `sdd-kit-laravel-nextjs`, which depends on `sdd-kit-laravel`, `sdd-kit-nextjs` and `sdd-kit-devenv`, pinned the same way. The workspace root `~/work/hireboard/` has no git, so nothing there can be committed. Each developer either keeps an untracked copy of that settings file at the root or starts cross-repo sessions from inside a repo with `--add-dir` (F3). Skills keep their bare names in plugin mode, so `/sdd` works as typed; only `Workflow()` calls take the `sdd-kit:` prefix (F5, [INSTALLATION.md, "Namespacing"](../../reference/installation.md#namespacing)).
 
-Upgrades follow the doc's [pinning policy](../../reference/team-marketplace.md#updates-and-policy). Open a PR to the marketplace repo that bumps `ref` and `sha`, rebase the fork onto the new tag, and run the section 3 eval plus the built-in suite. Merge only if the medians hold.
+Upgrades follow the doc's [pinning policy](../../reference/team-marketplace.md#4-update-and-pinning-policy). Open a PR to the marketplace repo that bumps `ref` and `sha`, rebase the fork onto the new tag, and run the section 3 eval. The distribution has no built-in suite to run next to it, so the team's own cases are the check. Merge only if the medians hold.
 
-**Shared instructions for both hosts.** Claude Code and Codex use the same project facts. The `AGENTS.md` files from [chapter 02](02-greenfield-first-slice.md) are tool-neutral (stack, the exact gate commands, the red lines), and Cursor and Codex read them directly. Make sure they are committed in both repos, and that each `CLAUDE.md` imports `@AGENTS.md` so each fact lives in one file only (see the comment at the top of `share/templates/AGENTS.template.md`). Keep every `CLAUDE.md` under 200 lines, as `share/CLAUDE.template.md` and [GETTING-STARTED.md](../../reference/getting-started.md#project-context) advise:
+**Other AI tools.** Not everyone uses Claude Code. The `AGENTS.md` files from [chapter 02](02-greenfield-first-slice.md) are tool-neutral (stack, the exact gate commands, the red lines), and Cursor and Codex read them directly. Make sure they are committed in both repos, and that each `CLAUDE.md` imports `@AGENTS.md` so each fact lives in one file only (see the comment at the top of `src/templates/AGENTS.template.md`). Keep every `CLAUDE.md` under 200 lines, as `src/CLAUDE.template.md` and [GETTING-STARTED.md](../../reference/getting-started.md#2-give-claude-your-project-context) advise:
 
 ```bash
 cd ~/work/hireboard
@@ -314,7 +303,7 @@ Start it the way every ticket starts. Run this from inside `api/` with `--add-di
 
 What you should see:
 
-- **Route: feature.** It adds behavior, and the code base already exists. Expect `write-spec` to size it **M**: a schema-touching API change plus web pages is the template's own M shape, and two repos alone don't make it L (F6). If it proposes L, ask why.
+- **Route: feature.** It adds behavior, and the code base already exists. Expect `write-spec` to size it **M**: a schema-touching API change plus web pages, with a handful of tasks and no new business rules. The L row lists multi-repo, so it may propose L; ask why, and keep M when the other L signals don't apply (F6).
 - **Must NOT change, as a hint.** Expect at least these two, and add them yourself if they are missing:
   - MNC: `GET /api/v1/jobs` and `GET /api/v1/jobs/{id}` still return only `open` postings. Drafts stay invisible and closed postings return 404 `job_not_found` (BR-10, plus the HIRE-9 regression tests in `ClosedJobPostingVisibilityTest.php`).
   - MNC: applying to a closed posting still returns 422 `job_not_open` (BR-31), and employers still see applications to their closed postings (BR-33).
@@ -329,7 +318,7 @@ Then follow [chapter 04](04-feature-accounts-and-roles.md) for approval and `shi
 
 - A contract check that fails a web PR when `lib/api/endpoints.ts` calls a route the api `main` doesn't have, fed by an "Export API routes" artifact from `hireboard/api`.
 - Three report-only routines (nightly contract drift, weekly spec reconciliation, weekly dependency audit) whose findings go back through `/sdd`.
-- A `hireboard-routing` eval covering all six `/sdd` routes, judged on the median of 5 runs against the baseline and rerun on every model or kit release.
+- A `hireboard-routing` eval covering the six `/sdd` routes Hireboard uses (all but audit), judged on the median of 5 runs against the baseline and rerun on every model or kit release.
 - One pinned kit version for the whole team through `hireboard-claude`, plus committed `AGENTS.md` files for non-Claude tools.
 
 ## Where to go next

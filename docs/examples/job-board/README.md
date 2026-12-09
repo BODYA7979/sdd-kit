@@ -1,28 +1,15 @@
 # Hireboard: building a Laravel + Next.js app from scratch with SDD Kit
 
-This is a worked example of SDD Kit v3.1.0 (the 3.x line) used on a real-sized project.
+This is a worked example of SDD Kit v4.6.0 (the 4.x line) used on a real-sized project.
 It starts from an empty folder and ends with a small job board, **Hireboard**, run by a team.
 Every step goes through the kit's single front door, `/sdd`. Twelve chapters take eleven tickets
 (`HIRE-1` to `HIRE-11`) through the route the kit picks for each one.
 
 Hireboard, its people (Maya Chen, product owner; Alex Rivera, developer) and the timeline
-(2026-10-19 to 2026-11-03) are fictional. Agent output in the chapters is **simulated**: it is
+(2026-10-19 to 2026-11-09) are fictional. Agent output in the chapters is **simulated**: it is
 abridged and labelled as simulated. The commands, flags, workflow arguments and file paths are
 the kit's real ones. The code under [`artifacts/`](artifacts/) is complete, and has been compiled
 and tested (see [Artifacts](#artifacts)).
-
-## Choose a host
-
-The product, tickets, specifications and acceptance criteria are shared. Each chapter has a concrete Codex path before its original Claude Code narrative. Simulated outputs retain their original context; they are not live acceptance evidence for either host.
-
-| Start here | Claude Code | Codex |
-| --- | --- | --- |
-| Install | [Claude guide](../../hosts/claude.md) | [Codex guide](../../hosts/codex.md), from a checkout containing the adapter |
-| Route a ticket | `/sdd-kit:sdd HIRE-3` (plugin), `/sdd HIRE-3` (file-copy) | `$sdd HIRE-3` |
-| Follow a workflow | `/workflows` | `$progress`, retaining the native run id |
-| Project context | `CLAUDE.md` imports shared `AGENTS.md` | Shared `AGENTS.md` plus explicitly read repository rules |
-
-Do not pin `v3.1.0` expecting Codex support: it is the original Claude distribution baseline. Complete a running workflow before changing host or plugin build; a spec can be shared, but live worker ownership and stack/hook trust do not transfer.
 
 ## What Hireboard is
 
@@ -57,10 +44,10 @@ frameworks.
 The full list with a version check is in
 [00 — Prerequisites](00-overview.md#prerequisites). In short:
 
-- Claude Code or a plugin-capable Codex host, git and jq ([INSTALLATION.md#prerequisites](../../reference/installation.md#prerequisites))
+- The kit's own requirements: Claude Code, git, jq, Node.js 22 LTS or later, and Chrome or
+  Chromium for the browser checks ([INSTALLATION.md#prerequisites](../../reference/installation.md#prerequisites))
 - PHP 8.3 with Composer 2, and SQLite
-- Node.js 20 or newer
-- The kit installed for the selected host; Claude file-copy mode is used only **after** chapter 02 has scaffolded the
+- The kit installed in plugin mode, or in file-copy mode **after** chapter 02 has scaffolded the
   repos ([chapter 01](01-workspace-and-install.md) explains why)
 - Optional: `gh` for opening the pull requests
 
@@ -73,7 +60,7 @@ first. For a one-paragraph version of each route, see
 | # | Chapter | In one line |
 |---|---------|-------------|
 | 00 | [Overview and prerequisites](00-overview.md) | What you will build, the route map, toolchain check, how to read `artifacts/`. |
-| 01 | [Workspace and kit install](01-workspace-and-install.md) | Create the git-less workspace, install the kit without touching the not-yet-existing repos, write shared workspace instructions and the product brief. |
+| 01 | [Workspace and kit install](01-workspace-and-install.md) | Create the git-less workspace, install the kit without touching the not-yet-existing repos, write the root `CLAUDE.md` and the product brief. |
 | 02 | [New app: greenfield-build (HIRE-1)](02-greenfield-first-slice.md) | One workflow scaffolds both repos with CI and ships the first slice: search open jobs and open one. |
 | 03 | [Decision: SPA auth ADR (HIRE-2)](03-decision-spa-auth-adr.md) | `tech-research` compares four auth options against weighted criteria and writes ADR-0001, which Maya signs off. |
 | 04 | [Accounts and roles (HIRE-3)](04-feature-accounts-and-roles.md) | The feature pipeline end to end: `write-spec`, approval in `/sdd`, `ship-feature` with split-repo arguments, one PR per repo. |
@@ -87,8 +74,8 @@ first. For a one-paragraph version of each route, see
 
 ## Route map
 
-`/sdd` sorts each request into one of six routes and launches exactly one pipeline
-([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v3.1.0/plugins/sdd-kit/skills/sdd/SKILL.md)). Each route appears at least once:
+`/sdd` sorts each request into one of the routes and launches exactly one pipeline
+([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md)). Each route appears at least once:
 
 | `/sdd` route | Pipeline | Chapter(s) | Ticket(s) |
 |--------------|----------|------------|-----------|
@@ -129,7 +116,7 @@ Every file the walkthrough produces is in [`artifacts/`](artifacts/), laid out b
 | [`artifacts/workspace/`](artifacts/workspace/) | `~/work/hireboard/` (root `CLAUDE.md` and `product-brief.md`) |
 | [`artifacts/api/`](artifacts/api/) | `~/work/hireboard/api/`, a fresh Laravel 12 app after the scaffold commands in chapter 02 |
 | [`artifacts/web/`](artifacts/web/) | `~/work/hireboard/web/`, a fresh `create-next-app@15` app after the scaffold commands in chapter 02 |
-| [`artifacts/kit-fork/`](artifacts/kit-fork/) | a fork of the SDD Kit repo (the eval case in chapter 11) |
+| [`artifacts/kit-fork/`](artifacts/kit-fork/) | a fork of the public `stasmarkov/sdd-kit` repo, where `evals/` goes under `plugins/sdd-kit/` (the eval case in chapter 11) |
 
 What is in each repo folder:
 
@@ -154,7 +141,8 @@ Three rules for reading them:
    commands in [chapter 02](02-greenfield-first-slice.md).
 
 **Compiled and tested.** The full artifact set was dropped onto fresh scaffolds (Laravel
-Framework 12.70 with Pest 3.8 on PHP 8.3, and Next.js 15.5) and both repos pass every kit gate:
+Framework 12.70 with Pest 3.8 on PHP 8.3, and Next.js 15.5) and both repos pass the kit's code
+gates:
 
 | Repo | Gate | Result |
 |------|------|--------|
@@ -165,6 +153,11 @@ Framework 12.70 with Pest 3.8 on PHP 8.3, and Next.js 15.5) and both repos pass 
 | web | `npx tsc --noEmit` | pass |
 | web | `npm test` (Vitest) | pass, 3 tests |
 | web | `npm run build` | pass, 14 routes |
+
+`npm test` and `npm run build` are the scripts behind the registry's `npx vitest run` and
+`npx next build` gates. The registry also has one security gate per repo, `composer audit` and
+`npm audit`. They check the lockfiles, which are not artifacts (rule 3 above), so they run on your
+own scaffold and are not in this table.
 
 To reproduce it, run the scaffold commands from chapter 02, copy `artifacts/api/` and
 `artifacts/web/` over the two fresh apps, run `php artisan migrate:fresh --seed` in `api/`, and

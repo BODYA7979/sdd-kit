@@ -94,6 +94,7 @@
                   "test",
                   "e2e",
                   "build",
+                  "security",
                   "other"
                 ]
               },
@@ -104,8 +105,33 @@
                 }
               },
               "requires": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9_./-]+$"
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_./-]+$"
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_./-]+$"
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_./-]+$"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "description": "A path, or a list of requirements. Every list entry is required; an entry that is itself a list is met when at least one of its paths exists."
               },
               "lintFix": {
                 "type": "object",
@@ -198,11 +224,66 @@
               "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
             },
             "requiresRunning": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "command",
+                    "jsonField",
+                    "equals"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+                    },
+                    "jsonField": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                    },
+                    "equals": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._-]+$"
+                    },
+                    "devUrlFields": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                      },
+                      "description": "Dotted paths in the running check's JSON output that hold the environment's URLs (a URL or a list of URLs). When the check passes, the hostnames there count as dev URL hosts for that repo only, except those whose last label is a public TLD. Only with the object form; for example [\"raw.primary_url\", \"raw.urls\"]."
+                    }
+                  }
+                }
+              ]
+            },
+            "workdir": {
+              "type": "object",
+              "required": [
+                "flag",
+                "root"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "flag": {
+                  "type": "string",
+                  "pattern": "^-{1,2}[A-Za-z][A-Za-z0-9-]*$"
+                },
+                "root": {
+                  "type": "string",
+                  "pattern": "^(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)+$"
+                }
+              },
+              "description": "For a repo below the directory that holds the marker: the wrapper's working-directory flag and the container path of that directory. The gates then run as `<command> <flag> <root>/<dir> <gate command>`, where dir is the repo's path relative to the marker's directory, and container paths under <root> in gate output are reported relative to the repo. The flag must be valid directly after `command`, so a wrapper whose command ends in an argument such as a service name cannot declare it."
             }
           },
-          "description": "Run this stack's gates through a wrapper (for example a container exec) when the marker file `when` exists in the repo: each gate runs as `<command> <gate command>`. `requiresRunning` is a command whose success shows the wrapper is up; when it fails the wrapped gates are skipped."
+          "description": "Run this stack's gates through a wrapper (for example a container exec) when the marker file `when` exists in the repo (or, with `workdir`, in a directory above it): each gate runs as `<command> <gate command>`. `requiresRunning` is a command whose success shows the wrapper is up; when it fails the wrapped gates are skipped."
         },
         "contractSync": {
           "type": "object",
@@ -270,6 +351,9 @@
                 "type": "string"
               },
               "exec": {
+                "type": "string"
+              },
+              "audit": {
                 "type": "string"
               }
             }
@@ -374,6 +458,25 @@
             "type": "string"
           }
         },
+        "packages": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "composer": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "npm": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Package names whose presence in the project root's composer.json require/require-dev or package.json dependencies/devDependencies suggests the stack. Read by the file-copy and host installers when they pick a default stack."
+        },
         "e2eBackend": {
           "type": "object",
           "required": [
@@ -393,6 +496,104 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "explore": {
+          "type": "array",
+          "description": "Where this stack keeps things, as rows for the code-explorer prompts: what to look for and where (globs, directories or patterns).",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "required": [
+              "what",
+              "where"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "what": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "where": {
+                "type": "string",
+                "maxLength": 120
+              }
+            }
+          }
+        },
+        "docImpact": {
+          "type": "object",
+          "description": "Path patterns, as regular expressions on repo-relative paths, that mark a changed file as a kind of change the docs must follow. Only the five kinds below are accepted; the neutral defaults always apply.",
+          "additionalProperties": false,
+          "properties": {
+            "endpoint": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "business-rule": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "config": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "agent-instructions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "testIntegrity": {
+          "type": "object",
+          "description": "How the ship-feature test-integrity check recognizes tests: testPaths are regular expressions matched against repo-relative paths; skipMarkers are exact strings that disable or focus a test when added.",
+          "additionalProperties": false,
+          "properties": {
+            "testPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "skipMarkers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "security": {
+          "type": "object",
+          "description": "Security review data: skills the security reviewer consults, and riskPaths, regular expressions matched case-insensitively against repo-relative paths; a changed file that matches adds a second, independent security pass.",
+          "additionalProperties": false,
+          "properties": {
+            "skills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "riskPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         },
         "gateTemplates": {
@@ -416,6 +617,19 @@
               }
             }
           }
+        },
+        "devUrlHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "description": "First-party manifests only: hostname suffixes whose subdomains are accepted as dev URLs, next to localhost and test."
+        },
+        "extends": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$",
+          "description": "Overlay manifests only: the first-party stack this overlay refines."
         }
       }
     },
@@ -512,6 +726,7 @@
                     "test",
                     "e2e",
                     "build",
+                    "security",
                     "other"
                   ]
                 },
@@ -522,8 +737,33 @@
                   }
                 },
                 "requires": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_./-]+$"
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_./-]+$"
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_./-]+$"
+                          },
+                          {
+                            "type": "array",
+                            "minItems": 1,
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_./-]+$"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "description": "A path, or a list of requirements. Every list entry is required; an entry that is itself a list is met when at least one of its paths exists."
                 },
                 "lintFix": {
                   "type": "object",
@@ -616,11 +856,66 @@
                 "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
               },
               "requiresRunning": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "command",
+                      "jsonField",
+                      "equals"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$"
+                      },
+                      "jsonField": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                      },
+                      "equals": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]+$"
+                      },
+                      "devUrlFields": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$"
+                        },
+                        "description": "Dotted paths in the running check's JSON output that hold the environment's URLs (a URL or a list of URLs). When the check passes, the hostnames there count as dev URL hosts for that repo only, except those whose last label is a public TLD. Only with the object form; for example [\"raw.primary_url\", \"raw.urls\"]."
+                      }
+                    }
+                  }
+                ]
+              },
+              "workdir": {
+                "type": "object",
+                "required": [
+                  "flag",
+                  "root"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "flag": {
+                    "type": "string",
+                    "pattern": "^-{1,2}[A-Za-z][A-Za-z0-9-]*$"
+                  },
+                  "root": {
+                    "type": "string",
+                    "pattern": "^(/(?!\\.{1,2}(/|$))[A-Za-z0-9._-]+)+$"
+                  }
+                },
+                "description": "For a repo below the directory that holds the marker: the wrapper's working-directory flag and the container path of that directory. The gates then run as `<command> <flag> <root>/<dir> <gate command>`, where dir is the repo's path relative to the marker's directory, and container paths under <root> in gate output are reported relative to the repo. The flag must be valid directly after `command`, so a wrapper whose command ends in an argument such as a service name cannot declare it."
               }
             },
-            "description": "Run this stack's gates through a wrapper (for example a container exec) when the marker file `when` exists in the repo: each gate runs as `<command> <gate command>`. `requiresRunning` is a command whose success shows the wrapper is up; when it fails the wrapped gates are skipped."
+            "description": "Run this stack's gates through a wrapper (for example a container exec) when the marker file `when` exists in the repo (or, with `workdir`, in a directory above it): each gate runs as `<command> <gate command>`. `requiresRunning` is a command whose success shows the wrapper is up; when it fails the wrapped gates are skipped."
           },
           "contractSync": {
             "type": "object",
@@ -688,6 +983,9 @@
                   "type": "string"
                 },
                 "exec": {
+                  "type": "string"
+                },
+                "audit": {
                   "type": "string"
                 }
               }
@@ -792,6 +1090,25 @@
               "type": "string"
             }
           },
+          "packages": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "composer": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "npm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Package names whose presence in the project root's composer.json require/require-dev or package.json dependencies/devDependencies suggests the stack. Read by the file-copy and host installers when they pick a default stack."
+          },
           "e2eBackend": {
             "type": "object",
             "required": [
@@ -811,6 +1128,104 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "explore": {
+            "type": "array",
+            "description": "Where this stack keeps things, as rows for the code-explorer prompts: what to look for and where (globs, directories or patterns).",
+            "maxItems": 15,
+            "items": {
+              "type": "object",
+              "required": [
+                "what",
+                "where"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "what": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "where": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              }
+            }
+          },
+          "docImpact": {
+            "type": "object",
+            "description": "Path patterns, as regular expressions on repo-relative paths, that mark a changed file as a kind of change the docs must follow. Only the five kinds below are accepted; the neutral defaults always apply.",
+            "additionalProperties": false,
+            "properties": {
+              "endpoint": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "business-rule": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "config": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "agent-instructions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "testIntegrity": {
+            "type": "object",
+            "description": "How the ship-feature test-integrity check recognizes tests: testPaths are regular expressions matched against repo-relative paths; skipMarkers are exact strings that disable or focus a test when added.",
+            "additionalProperties": false,
+            "properties": {
+              "testPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "skipMarkers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "security": {
+            "type": "object",
+            "description": "Security review data: skills the security reviewer consults, and riskPaths, regular expressions matched case-insensitively against repo-relative paths; a changed file that matches adds a second, independent security pass.",
+            "additionalProperties": false,
+            "properties": {
+              "skills": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "riskPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
           "gateTemplates": {
@@ -834,6 +1249,19 @@
                 }
               }
             }
+          },
+          "devUrlHosts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+            },
+            "description": "First-party manifests only: hostname suffixes whose subdomains are accepted as dev URLs, next to localhost and test."
+          },
+          "extends": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "description": "Overlay manifests only: the first-party stack this overlay refines."
           }
         }
       }

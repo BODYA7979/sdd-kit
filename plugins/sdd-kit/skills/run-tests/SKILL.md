@@ -1,10 +1,10 @@
 ---
 name: run-tests
 description: Run the test suites of the detected stack - the test gates from the stack manifest, with filtering by name or module, coverage and parallel runs, plus --e2e for browser journeys (the manifest's e2e block). Polyrepo-aware, analyzes failures, and ends with a per-repo verdict. Use when you need to verify a change, investigate failing tests, check coverage, or confirm the suites are green before a merge or release.
-argument-hint: "[filter] | --module=[name] | --unit | --feature | --coverage | --all | --frontend | --e2e [\"AC-n:\"] [--url=<e2e frontend url>]"
+argument-hint: "[filter] | --module=[name] | --unit | --feature | --coverage | --all | --frontend | --e2e [\"AC-n:\"] [--url=<e2e frontend url>] [--filter=<pattern>]"
 allowed-tools: Bash, Read, Grep, Glob
 metadata:
-  version: 2.0
+  version: "2.0"
   last_verified: "2026-10-22"
   next_review: "2027-01-22"
 ---
@@ -19,6 +19,7 @@ Run the test suites, analyze failures, and report a verdict per repo. The test c
 /run-tests --all                    # every test-kind gate of every repo
 /run-tests --module=User            # one module
 /run-tests UserRegistration         # filter by test name
+/run-tests --filter=UserRegistration  # same, explicit flag
 /run-tests --coverage               # with coverage
 /run-tests --unit
 /run-tests --feature
@@ -40,10 +41,10 @@ Single repo: run from its root. Polyrepo: find the backend and the frontend the 
 Resolve each repo's stack data with the recipe in the `verification-gates` skill (project and user `.claude/stacks`, then the generated `stacks.json`, then plugin add-on manifests, else `other` with `stack manifest not found` and the `/new-stack` hint, running the test tooling the repo visibly has only under the conditions of verification-gates step 4, else `not run (no allowlisted gate)`). Then:
 
 - Run the gates of kind `test`. Run kind `e2e` only with `--e2e`, using the manifest's `e2e` block. Kinds `format`, `lint`, `types`, `build`, `other` and an absent kind are not run here.
-- Evaluate each gate's `unless` globs (Glob in the repo); a match is reported `skipped — <glob> present` and the gate is not run.
-- For gates from a project or user manifest or a third-party plugin manifest, run `node ${CLAUDE_SKILL_DIR}/../stack-trust/scripts/trust-store.mjs check <manifest file>`. When the manifest is not trusted, print `not run (untrusted manifest). Fix: run /stack-trust.` and do not run its gates. First-party entries are always trusted.
+- Plan the gates with the plan step of `verification-gates` (Planning the gates): `node ${CLAUDE_SKILL_DIR}/../stack-trust/scripts/launch.cjs plan --repo <repo> --key <key> --kinds test`. Report every `fixed` entry and `notices` line verbatim and run only `run[].command`, in the repo directory; for key `other`, fall back to the visible test tooling as above. If the planner cannot run, run no gate and report each one with the cause: an output line starting `not run (Node 18+ required` (exit 3) verbatim; `not run (node not found on PATH). Fix: install Node 18+ and put it first on PATH` on exit 127 or `node: command not found`; otherwise `not run (gate planner unavailable). Fix: reinstall sdd-kit`.
+- The plan applies `unless` and trust: skipped gates are reported as `skipped — <glob> present`, and gates of an untrusted manifest as `not run (untrusted manifest). Fix: run /stack-trust.` (the same rule as `node ${CLAUDE_SKILL_DIR}/../stack-trust/scripts/trust-store.mjs check <manifest file>` in `verification-gates`).
 
-`<pm>` and `<pmx>` follow the `verification-gates` package-manager rule (lockfile to package runner). Filters, coverage and parallel flags per test runner are in the stack add-on's conventions skill, under `references/quality-tools.md`; if the project runs in a container wrapper, prefix the commands with its exec form.
+The plan fills `<pm>` and `<pmx>`; for a command you add yourself (a filter, a single file), follow the `verification-gates` package-manager rule, start it with the plan's `wrapper.prefix` when it has one, and report output paths through `pathMap` (verification-gates, Planning the gates). Filters, coverage and parallel flags per test runner are in the stack add-on's conventions skill, under `references/quality-tools.md`.
 
 ## Browser journeys (`--e2e`)
 

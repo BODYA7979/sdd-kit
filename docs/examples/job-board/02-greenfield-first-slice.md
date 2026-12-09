@@ -1,27 +1,5 @@
 # 02 — New app: greenfield-build scaffolds both repos and ships the first slice (HIRE-1)
 
-## Run the first slice in Codex
-
-Open the parent Hireboard workspace with its `AGENTS.md` and `product-brief.md`; leave both target directories missing or empty. Enter:
-
-```text
-$sdd HIRE-1: New Hireboard app — Laravel API + Next.js frontend; first slice: visitors search open jobs and open one posting. Repositories: api/ and web/. Use the workspace product-brief.md and AGENTS.md.
-```
-
-Confirm the new-app route, the first-slice scope, repo paths and local browser URL. The parent drives `greenfield-build` through the native runtime; the `Workflow(...)` examples below show the shared arguments in Claude syntax, not a Codex command. Use `$progress` to inspect the native run id and phase.
-
-After scaffolding, ensure `api/AGENTS.md` and `web/AGENTS.md` contain their stack conventions and gate commands. Keep detailed context in the shared `docs/context/` files. Codex workers must read applicable `.codex/rules/*.md` explicitly through SDD; the Claude-specific template copying later in this chapter is not a Codex installer step. Run the same application gates and browser journey. Treat the narrated SHIP-SLICE output as a simulated example, not evidence for your run.
-
-## Current workflow contract (both hosts)
-
-The shared workflow carries every architecture decision into scaffolding, CI, implementation and acceptance. CI follows the chosen provider or an explicitly local-only runner; the GitHub Actions files in this story are its example configuration, not a requirement for every project.
-
-Current acceptance requires exactly one passing, evidence-backed check for each architecture decision, successful journey steps and no broken links. A sound plan alone does not establish that the code implements it: the result separates `architecturePlanSound` and `architectureImplemented`. An unverified decision or a failed journey keeps the slice unshippable, even if an agent reports `resolved=true`. Only a shippable result marks the slice shipped in the backlog.
-
-The older simulated logs below illustrate the original story and do not demonstrate these newer checks. For a real run, inspect the current decision evidence and computed recommendation as described in the [new-app workflow reference](../../reference/usage-examples.md#5-new-app).
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 **Date in the story:** 2026-10-19. **Who:** Alex Rivera (developer), Maya Chen (product owner,
 validates the business rules at the end). **Route:** `new app` → `greenfield-build`.
 **Ticket:** HIRE-1, "New Hireboard app with first slice: visitor searches open jobs and opens one".
@@ -49,17 +27,17 @@ Finished files for this chapter are under [`artifacts/api/`](artifacts/api/) and
 
 ```bash
 cd ~/work/hireboard
-claude                     # add --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit for a local checkout
+claude                     # add the --plugin-dir flags from chapter 01 for a local checkout
 ```
 
-In plugin mode the skill is `/sdd-kit:sdd` (friction F5, see chapter 01). The walkthrough
-writes `/sdd`.
+Skill names are bare in both install modes, so type `/sdd` as shown (friction F5, see
+chapter 01).
 
 ```
 /sdd HIRE-1: New Hireboard app — Laravel API + Next.js frontend; first slice: visitor searches open jobs with filters and opens one
 ```
 
-`/sdd` resolves the input first (Step 1 of `plugins/sdd-kit/skills/sdd/SKILL.md`). `HIRE-1` is a
+`/sdd` resolves the input first (Step 1 of `src/skills/sdd/SKILL.md`). `HIRE-1` is a
 ticket key, so it looks for an existing spec folder and then for a tracker. Neither exists
 (friction F8), so it uses the text you typed as the ticket text and skips link-back. Then it
 classifies.
@@ -115,19 +93,22 @@ Alex approves.
 ## Step 2: Launch `greenfield-build`
 
 Before any `Workflow` call, `/sdd` shows the exact call and warns that it runs many agents in
-the background:
+the background. It found `product-brief.md` in the session folder, so it passes it as `brief`
+([sdd SKILL.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/plugins/sdd-kit/skills/sdd/SKILL.md), Step 4c):
 
 ```js
-Workflow({ name: "greenfield-build", args: {
+Workflow({ name: "sdd-kit:greenfield-build", args: {
   idea: "HIRE-1: Hireboard job board. Laravel 12 API in api/ and Next.js 15 App Router frontend in web/. First slice: a visitor searches open job postings by keyword, location, remote and employment type, filters by company, and opens a job detail page that shows the hiring company. Seed demo companies and postings. No auth in this slice. SQLite. API under /api/v1 with the { success, status, message, data } envelope. Conventions from CLAUDE.md and product-brief.md.",
   stack: "laravel",
   repos: { backend: "api", frontend: "web" },
-  url: "http://localhost:3000"
+  url: "http://localhost:3000",
+  brief: "product-brief.md"
 } })
 ```
 
-The arguments come from the top of `plugins/sdd-kit/workflows/greenfield-build.js`: `idea`, `stack`,
-`repos`, `url`, plus `force` and `models`, which this run doesn't need.
+The arguments come from the top of `src/workflows/greenfield-build.js`: `idea`, `stack`,
+`repos`, `url` and `brief`, plus `force`, `maxAgents` and `models`, which this run doesn't need.
+In a file-copy install the name is the bare `greenfield-build` (chapter 01, F5).
 
 > **Friction F4: `stack` takes one registry key.** The value is a single key from the `STACKS`
 > registry (`laravel`, `nextjs`, `drupal`, ...), not a list. You can't pass
@@ -142,7 +123,7 @@ Alex agrees, and `/sdd` hands off:
 Route:     new app (confirmed)
 Ticket:    HIRE-1
 Launched:  greenfield-build: runs in the background; watch with /workflows
-Done when: SHIP-SLICE: the slice passes gates and acceptance
+Done when: SHIP-SLICE: the slice passes gates, review and acceptance (securityReview.ran true)
 ```
 
 Watch it with:
@@ -159,29 +140,29 @@ each as they finish.
 
 ## Step 3: What each phase does
 
-The phases below are the `meta.phases` of `greenfield-build.js`. The log lines use the
-workflow's own `log()` formats. All output is **simulated** and abridged.
+The phases below are the `meta.phases` of `greenfield-build.js`: Detect, Constitution,
+Architecture, Scaffold, Slice, Gates, Review, Acceptance, Handoff, TestPlan and Report. The log
+lines use the workflow's own `log()` formats. All output is **simulated** and abridged.
 
 ### Detect
 
-A `code-explorer` agent probes both targets. Its prompt asks for `git -C <path> ls-files`, but
-the shipped `code-explorer` agent is read-only (Read, Grep, Glob), so it cannot run git
-unless your setup grants it Bash. Here both directories are missing, so there is nothing to
-find either way (Glob matches no files), and the target counts as greenfield.
+A `code-explorer` agent probes both targets with Bash: for each one it checks for source files
+and runs `git -C <path> ls-files | head -1` for tracked files. Here both directories are
+missing, so there is nothing to find, and the targets count as greenfield.
 
 ```
 Detect: backend:laravel@api, frontend:nextjs@web (split); greenfield=true
 ```
 
-If `api/` or `web/` already contained source files, the run would stop here with `BLOCKED`.
-That is why chapter 01 never creates them (friction F1). Treat the git-tracked check as
-best effort: with the read-only agent the file-presence check is what actually protects you.
+If `api/` or `web/` already held a tracked codebase, the run would stop here with `BLOCKED`
+unless you pass `force`. That is why chapter 01 never creates them (friction F1).
 
 ### Constitution
 
 A `deep`-tier agent turns the conventions into testable principles before any architecture is
-decided. It reads the workspace `CLAUDE.md`, which loads the invariants INV-01..INV-07 and
-points to `product-brief.md`. It also consults the kit skills for the detected stacks.
+decided. It reads `product-brief.md` first (the `brief` argument), keeping its BR ids, and then
+the workspace `CLAUDE.md` with the invariants INV-01..INV-07. It also consults the kit skills
+for the detected stacks, and returns the brief's rules the first slice must enforce.
 
 ```
 Constitution: 9 principle(s), skills: laravel-12, service-repository, dto-first, api-design, schema-first, nextjs-15, typescript, tailwind-4, architecture-patterns
@@ -225,9 +206,15 @@ the final report as concerns, so read them there.
 
 Two agents run in parallel, one per repo (`laravel-backend-dev` for `api`,
 `nextjs-frontend-dev` for `web`, from the registry's `agent` field). Each creates the
-skeleton, the layer folders and a CI workflow, then commits the scaffold as the first
-checkpoint. These are the commands the agents ran. If a scaffold fails, rerun them by hand
-from `~/work/hireboard`:
+skeleton, the layer folders and working gate tooling. Because the repos are split, the `web`
+agent also copies the Laravel add-on's contract-sync checker to `web/scripts/contract-sync.mjs`,
+points its `CONFIG` at `php artisan route:list --json` in `api/` and at `lib/api/endpoints.ts`,
+and registers it as the `contract-sync` script. A read-only `security-auditor` then checks each
+scaffold for committed secrets, real environment values, default credentials and debug mode on
+by default. Only a clean scaffold is committed, as the first checkpoint. CI is a separate step:
+a `devops-engineer` agent per repo adds the CI workflow and commits it as a second checkpoint.
+These are the commands the scaffold agents ran. If a scaffold fails, rerun them by hand from
+`~/work/hireboard`:
 
 ```bash
 composer create-project laravel/laravel:^12.0 api
@@ -255,14 +242,17 @@ exists (step 2 of the Scaffold prompt). Step 5 below replaces those `CLAUDE.md` 
 the kit templates.
 
 The CI files are [`api/.github/workflows/ci.yml`](artifacts/api/.github/workflows/ci.yml) and
-[`web/.github/workflows/ci.yml`](artifacts/web/.github/workflows/ci.yml). Each one runs exactly
-that repo's gates from the kit's `STACKS` registry, which the Scaffold agents report back as
-`gateCommands`:
+[`web/.github/workflows/ci.yml`](artifacts/web/.github/workflows/ci.yml). The Scaffold agents
+report each repo's gates from the kit's `STACKS` registry back as `gateCommands`, and the CI
+files run the code gates among them:
 
-| Repo | Gates |
-|------|-------|
-| `api` | `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --no-progress`, `php artisan test` |
-| `web` | `npm run lint`, `npx tsc --noEmit`, `npm test`, plus `npm run build` in CI |
+| Repo | Registry gates that apply here | In `ci.yml` |
+|------|-------------------------------|-------------|
+| `api` | `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --no-progress`, `php artisan test`, `composer audit` | the first three |
+| `web` | `npm run lint`, `npx tsc --noEmit`, `npx next build`, `npx vitest run` (the plain `npm test` gate is skipped because `vitest.config.ts` exists), `npm audit` | `npm run lint`, `npx tsc --noEmit`, `npm test`, `npm run build` |
+
+The security gates (`composer audit`, `npm audit`) run in every workflow's Gates phase. Hireboard
+also runs them as a weekly routine in [chapter 11](11-running-it-as-a-team.md).
 
 `phpstan analyse` needs a config, so the API scaffold adds
 [`api/phpstan.neon`](artifacts/api/phpstan.neon) (Larastan, level 5).
@@ -297,6 +287,17 @@ the cast types, and the second gate run was green in both repos. Whether a model
 docblocks depends on the model and the Larastan version, so add them only where PHPStan
 reports the mismatch.
 
+### Review
+
+Two reviewers, correctness and security, read the slice diff against the scaffold checkpoint.
+The slice adds controllers and routes, so a deep security pass reads those risk areas as well.
+Every finding gets two verifier votes that try to refute it, and a confirmed critical or major
+finding keeps the run from `SHIP-SLICE`.
+
+```
+Review: 0 confirmed finding(s)
+```
+
 ### Acceptance
 
 A `deep` agent ignores the passing unit tests and walks the real journey. It boots
@@ -322,17 +323,38 @@ detail page:
   the agent didn't follow it. It recorded the link in its notes, and the report repeats it.
   Read the acceptance notes, not just the verdict.
 
-### Handoff
+### Handoff and TestPlan
 
 ```
-Handoff: 3 doc(s) written
+Handoff: 5 doc(s) written
+TestPlan: 11 step(s) → api/.ai/reports/test-plan-hire-1-hireboard-job-board-20261019-1540.md
 ```
 
-The docs go into the primary repo, `api/`:
+The docs go into the primary repo, `api/`, at the paths the planning workflows read:
 
-- [`api/docs/getting-started.md`](artifacts/api/docs/getting-started.md): install, run and gate commands for both repos
-- [`api/docs/architecture.md`](artifacts/api/docs/architecture.md): constitution, decisions A1-A10 with alternatives, request flow
-- [`api/docs/manual-test.md`](artifacts/api/docs/manual-test.md): eleven action → expected steps for the browse journey
+- `docs/getting-started.md`: install, run and gate commands for both repos
+- `docs/context/architecture.md`: layers, data model sketch and repo layout
+- `docs/adr/0001-hire-1-hireboard-job-board-laravel-12.md`: one ADR for the architecture
+  decisions, with rationale and alternatives
+- `docs/context/business-rules.md`: the brief's business rules
+- `docs/api/api-contracts.md`: the slice's three endpoints
+
+TestPlan then writes the manual test plan, eleven action → expected steps for the browse
+journey, to `api/.ai/reports/`.
+
+The files are still uncommitted (Step 6), and Alex reshapes two of them before the first
+commit:
+
+- He merges the architecture doc and the architecture ADR into one
+  [`api/docs/architecture.md`](artifacts/api/docs/architecture.md) (constitution, decisions
+  A1-A10 with alternatives, request flow), because Hireboard keeps architecture outside
+  `docs/context/` (chapter 01). He deletes the ADR file, so `docs/adr/` is empty again and the
+  first decision with real alternatives, in chapter 03, becomes ADR-0001.
+- He moves the test plan to [`api/docs/manual-test.md`](artifacts/api/docs/manual-test.md), next
+  to the other handoff docs, so later chapters cite one stable path.
+
+[`api/docs/getting-started.md`](artifacts/api/docs/getting-started.md) and the other two docs
+stay where the Handoff phase put them (Step 6 shows them).
 
 ### Report
 
@@ -355,6 +377,15 @@ kept for INV-02.
 
 Acceptance note: the Apply button on /jobs/[id] points at /jobs/[id]/apply, which HIRE-6 builds.
 ```
+
+Before the report, the Report phase writes the slices into `backlog.md` next to the brief:
+
+```
+Backlog: ./backlog.md (created) — appended SL-02, SL-03, SL-04, SL-05, SL-06
+```
+
+The slice just built is `SL-01`, marked shipped. The file sits in the workspace root, which has
+no git, and the team tracks the work as HIRE tickets, so it isn't an artifact.
 
 `SHIP-SLICE` is the `new app` route's definition of done. The remaining steps are Alex's.
 
@@ -499,11 +530,17 @@ for repo in api web; do
   cp $KIT/share/templates/AGENTS.template.md AGENTS.md
   mkdir -p .claude/rules && cp $KIT/share/templates/rules/*.md .claude/rules/
 done
+cp $KIT/plugins/sdd-kit-laravel/rules/{api-controllers,migrations,services-dtos}.md ~/work/hireboard/api/.claude/rules/
+cp $KIT/plugins/sdd-kit-nextjs/rules/frontend-pages.md ~/work/hireboard/web/.claude/rules/
 ```
+
+The core templates sit under `share/` in the kit clone. The core rule folder holds only
+`tests.md`; the area rules come from the add-ons' `rules/` folders, which a file-copy install
+places for you.
 
 Then fill them in. The templates say to keep `CLAUDE.md` under 200 lines, put tool-neutral
 facts in `AGENTS.md` (imported with `@AGENTS.md`), and state each fact once.
-[GETTING-STARTED.md, section 2](../../reference/getting-started.md#project-context)
+[GETTING-STARTED.md, section 2](../../reference/getting-started.md#2-give-claude-your-project-context)
 explains the reasoning.
 
 **`api/AGENTS.md`** ([artifact](artifacts/api/AGENTS.md)): the stack table, the three gate
@@ -543,13 +580,14 @@ The rule files are copies of the kit templates plus these edits, so they aren't 
 
 The draft rules in `product-brief.md` (chapter 01) were assumptions until a human confirmed
 them. Maya Chen reads them on 2026-10-19 and confirms BR-01..BR-03 and BR-10..BR-43. BR-04 (token
-lifetime) stays pending: the brief leaves it open until the auth decision (HIRE-2, chapter 03). Alex moves them into
-[`api/docs/context/business-rules.md`](artifacts/api/docs/context/business-rules.md), marked
-with Maya as validator. Each rule has a column for the code that enforces it. Together
+lifetime) stays pending: the brief leaves it open until the auth decision (HIRE-2, chapter 03).
+The Handoff phase already copied the rules into
+[`api/docs/context/business-rules.md`](artifacts/api/docs/context/business-rules.md), and Alex
+marks that file with Maya as validator. Each rule has a column for the code that enforces it. Together
 with the architecture doc and the API contract, these form the "Always load" set in
-`api/CLAUDE.md`. The kit's Golden Triangle (`share/templates/context/golden-triangle.md`) is
-business rules, architecture and workflow; here the workflow leg is the "Process" section of
-the workspace `CLAUDE.md`, and the API contract is an extra file that this project always loads.
+`api/CLAUDE.md`. They are the kit's Golden Triangle (`src/templates/context/golden-triangle.md`):
+business rules, architecture and API contracts, with architecture kept at `docs/architecture.md`
+(chapter 01).
 
 ```markdown
 **Validated by:** Maya Chen (product owner), 2026-10-19, from the draft in `product-brief.md`.
@@ -560,8 +598,8 @@ the workspace `CLAUDE.md`, and the API contract is an extra file that this proje
 
 Two more documents complete the API side:
 
-- [`api/docs/api/api-contracts.md`](artifacts/api/docs/api/api-contracts.md): the envelope,
-  the error-code table and each endpoint with its registry name. The backend is
+- [`api/docs/api/api-contracts.md`](artifacts/api/docs/api/api-contracts.md), which the Handoff
+  phase started: the envelope, the error-code table and each endpoint with its registry name. The backend is
   authoritative, so `web/types/api/*.ts` follows this file, not the other way round.
 - [`api/docs/schemas/companies.md`](artifacts/api/docs/schemas/companies.md) and
   [`job-postings.md`](artifacts/api/docs/schemas/job-postings.md): columns, indexes,
@@ -569,8 +607,9 @@ Two more documents complete the API side:
   migrations (schema-first). Alex reviews them here because they are the reference every
   later spec starts from.
 
-The Scaffold phase committed only the scaffold checkpoint. The slice, the handoff docs and the
-context files are still uncommitted, which gives you a chance to review them. The workspace
+The Scaffold phase committed two checkpoints per repo, the scaffold and the CI files. The slice,
+the handoff docs and the context files are still uncommitted, which gives you a chance to review
+them. The workspace
 root has no git, so commit in each repo with `git -C`:
 
 ```bash
@@ -586,7 +625,7 @@ git -C web remote add origin git@github.com:hireboard/web.git && git -C web push
 ```
 
 `create-next-app` already ran `git init` and made an initial commit in `web/`, and the Scaffold
-agent added its own commit on top. The branch name depends on your `init.defaultBranch`
+phase added its two checkpoints on top. The branch name depends on your `init.defaultBranch`
 setting, so check it with `git -C api branch` and `git -C web branch` before you push (the
 CI files trigger on `main`). CI in both repos runs on the push.
 
@@ -711,6 +750,7 @@ Files from this chapter:
   `app/{layout,page,not-found}.tsx`, `app/globals.css`, `app/jobs/{page,loading,error}.tsx`,
   `app/jobs/[id]/page.tsx`, `components/{site-header,job-card,job-filters}.tsx`,
   `lib/api/{client,endpoints,jobs}.ts`, `lib/search-params.ts` + test, `types/api/{common,jobs}.ts`
+  (`scripts/contract-sync.mjs` is a copy of the kit template, so it isn't an artifact)
 
 For a shorter `new app` example without split repos, see
 [USAGE-EXAMPLES.md, "New app"](../../reference/usage-examples.md#5-new-app). For tier and
@@ -719,7 +759,7 @@ cost settings (`args.models`), see [docs/effort-guidelines.md](../../reference/e
 ## What you have now
 
 - Two committed repos, `api/` (Laravel 12, Sanctum, Laravel Data, Pest 3, Larastan) and `web/`
-  (Next.js 15, Tailwind 4, Vitest), each with CI running exactly the kit's registry gates.
+  (Next.js 15, Tailwind 4, Vitest), each with CI running the kit's code gates.
 - One working vertical slice: a visitor searches open jobs by keyword, location, remote, type
   and company at `/jobs`, and opens a job detail page. Both sides have tests, and
   greenfield-build's Acceptance phase walked the journey (`SHIP-SLICE`).

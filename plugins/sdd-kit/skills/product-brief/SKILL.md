@@ -1,11 +1,11 @@
 ---
 name: product-brief
-description: Turn an idea, or a pile of "what if" / "users say" input, into a product brief (problem, users and roles, MVP scope, non-goals, numbered draft business rules BR-01…, success metrics, open questions) and a dependency-ordered backlog of vertical slices, each sized XS/S/M/L, citing its BR ids, and ending in a ready /sdd invocation. Use when starting a new product or app and no product-brief.md exists yet, when /sdd's new-app route has no brief, when the user asks "what should we build first?", to revise a brief (--revise), or to fold raw feedback, feature requests, and ideas into an existing backlog (--intake). Writes planning docs only, never code.
+description: Use when starting a new product with no product-brief.md, asking what to build first, or folding feedback into the backlog (--intake). Writes the brief, draft business rules and a sliced backlog.
 argument-hint: "<idea> | --revise [path] | --intake <text | file>"
 allowed-tools: Agent, Read, Write, Edit, Grep, Glob, AskUserQuestion
 license: Apache-2.0
 metadata:
-  version: 1.0
+  version: "1.0"
   subagents: "requirements-analyst, code-explorer"
   last_verified: "2026-10-19"
   next_review: "2027-01-19"
@@ -68,6 +68,8 @@ Useful question themes: who pays or who loses if this fails; which role can do w
 ## Step 3 — Write `product-brief.md`
 
 Fill [assets/product-brief.template.md](assets/product-brief.template.md). Sections, in order: **Problem**, **Users and roles**, **MVP scope**, **Non-goals**, **Draft business rules**, **Success metrics**, **Open questions**.
+
+`product-brief.md` and `backlog.md` are allowed at the repo root by the default convention; any other doc follows [doc-hygiene](../doc-hygiene/SKILL.md).
 
 Business rules are the part every later spec cites, so:
 

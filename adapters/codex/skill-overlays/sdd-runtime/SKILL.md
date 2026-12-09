@@ -1,47 +1,36 @@
 ---
 name: sdd-runtime
-description: Run SDD Kit's fixed specification, implementation, bug-fix, research and QA pipelines through the local workflow bridge and native Codex subagents. Use when the user requests SDD Kit or an SDD workflow in Codex.
+description: "How to run the kit's background workflows and specialist agents on this host through the sdd-kit MCP bridge. Use when a skill says to run a workflow (ship-feature, fix-bug, create-spec, tech-research, qa-and-docs, greenfield-build, security-audit) or to delegate to an agent, when a workflow job needs a worker, or when a run must be resumed, stopped or reviewed."
+user-invocable: false
+metadata:
+  version: "1.0"
 ---
 
-# Native SDD Kit
+# sdd-runtime
 
-Use the bundled SDD workflow bridge tools and Codex's native subagents. Read the bundled `sdd` skill for routing, required inputs, specification approval, and completion criteria. The original workflow scripts determine the phases and gates.
+This host has no built-in background workflow runner and no named subagents. The kit supplies both through the `sdd-kit` MCP server (the bridge): it runs the workflow script, queues its jobs, and hands each job to you as a packet. You do the jobs; the bridge keeps the state, checks the output against each job's schema and decides what runs next.
 
-## Provider mapping
+## Running a workflow
 
-The bundled upstream instructions use these notations. Apply this mapping consistently, including references loaded later:
+1. Call `workflow_start` with `name` (the workflow's name, for example `ship-feature`), `workspace` (the absolute path of the project) and `args` (what the skill collected: a description, a spec reference, repos). An unknown name is refused with the valid names.
+2. Call `workflow_claim` with the run `id` and a `workerId` of your choosing. It returns a job packet, or `{ job: null, reason }`. With `none-queued`, call `workflow_status` and look at the run state; with `max-active`, finish a held job first.
+3. Do the job. The packet carries `prompt`, `role`, `schema`, `readOnly`, `workspace` and sometimes `browserGuide`. Use a general-purpose subagent for the job when the host offers one, and give it the whole packet: it must read the agent file named at the top of `role.instructions` first, then follow the prompt. Keep work inside `workspace`. When `readOnly` is true, change no file.
+4. Call `workflow_submit` with `id`, `jobId`, the packet's `claim` token and `output` shaped as `schema` says (plain text when there is no schema). A rejected output names the failing JSON Pointer; fix it and submit again. If you cannot produce valid output for a work job, submit `null`: the workflow treats it as a failed step. A completion review job does not accept `null`.
+5. Repeat from step 2 until `workflow_status` shows `done`, `failed` or `blocked`. A job lease lasts 30 minutes: renew it with `workflow_reconnect` at least every 10 minutes while a long job runs. Run independent jobs in parallel only up to the run's `maxActive`.
+6. Report the run's `result` to the user, with the report path when the workflow wrote one.
 
-- `Workflow({name,args})`: call `workflow_start`, then drive the jobs below until terminal status. It is not complete when merely started.
-- `Agent({subagent_type,prompt,...})`: call `agent_instructions` for the requested SDD role, then create a fresh native subagent with its instructions, restrictions and absolute preload skill paths. Use a generic native agent when the SDD role is not registered as a host agent type. Wait for its actual result.
-- `Skill(name,args)` and `/name`: read the corresponding installed skill and follow it with those arguments. Find its actual installed path in the skills catalog.
-- `AskUserQuestion`: use the native user-input tool or ask the user in chat. An unanswered question is not approval.
-- `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Edit`: use available native file, search, shell and patch tools. Respect the role's declared restrictions.
-- `ToolSearch`: discover connected tools through the host. Use available Playwright tools or the host's browser interface; missing browser evidence means not run.
-- Path-scoped Markdown rules: read the shared `source/plugins/*/rules/*.md` and each target repository's `.codex/rules/*.md`; apply only when their `paths` globs match the target files. Workers receive these paths as `role.rulePaths`. These are SDD instructions loaded by this skill, not Codex shell-permission `.rules` files. Read them for direct skills too, and preserve this rule after compaction.
-- `${CLAUDE_SKILL_DIR}` in an upstream skill: resolve to that skill's actual installed directory. Do not assume it is a shell environment variable.
-- Claude's model aliases `opus`, `sonnet`, `haiku`: inherit the current Codex model unless the user has supplied an explicit Codex model mapping. Do not send those aliases to Codex.
+`workflow_resume` continues a stored run after the server restarted and refuses when the workflow file, the bridge or the stack context changed (start a new run then). `workflow_stop` fails the open jobs of a run. `workflow_retry_review` re-runs the completion review of a blocked run once its report is corrected.
 
-Consult `references/compatibility.md` for the host contract and verification limits. Do not run Claude, nested `codex exec`, the original Claude installer, or Claude-specific settings commands.
+A run that ends `blocked` by its completion review is not done: show the findings, fix the report or the code, and use `workflow_retry_review`.
 
-## Drive a workflow
+## Running an agent
 
-1. Collect all inputs and complete the original approval steps. For `ship-feature`, use an explicitly approved spec. Do not set `allowDraft` automatically.
-2. Call `workflow_start` with the absolute workspace root, exact workflow name and arguments. Retain its run id. Save it in your handoff so a later chat can resume it.
-3. Claim queued jobs with `workflow_claim`, up to the bridge's concurrency cap and the host's available slots. Keep the job id and claim token in the parent.
-4. Spawn a fresh native subagent for each claimed job. Pass the workspace, full `role.instructions`, declared tool restrictions, absolute `role.preloadSkillPaths` (read each), `role.rulePaths`, complete job prompt and result schema. Also pass `nativeInstructions` and the provider mapping above. Tell workers they share the workspace and must not revert others' changes. Do not fork the parent's conversation into independent review jobs.
-5. Wait for the native workers. Check each actual result and its evidence against the assignment. If work is incomplete, continue that worker to resolve the concrete gap before submitting. Never fabricate tests or silently coerce a failed result into success. Use a fresh native reviewer when the original role or workflow requests independent review.
-6. Submit the worker's JSON value with `workflow_submit` (a string for prose-only steps without a schema). If schema validation fails, return the error to that worker for repair; do not invent required fields. Repeated failure ends with `workflow_stop` and the specific reason.
-7. Continue until `completed`, `blocked`, `failed`, or `cancelled`. `completed` means the script returned; inspect its result for blocked gates, unresolved acceptance, incomplete tasks and errors before reporting success.
-8. The bridge emits a mandatory `CompletionReview` job. Delegate it to a fresh native reviewer. A rejected review leaves the run `blocked`. Correct a misleading report and use `workflow_retry_review` for a fresh review; this never changes the source workflow verdict or repeats implementation. For direct skills outside a bridge workflow, explicitly delegate the final review yourself.
+An agent call in a skill names a role, for example `code-explorer`. Call `agent_instructions` with the name and `workspace` to get the role text, the skill files to read first and the rule files that apply. Then do the work yourself, or give the text to a general-purpose subagent, and return only what the skill asks for. The role file is the shared agent Markdown file; read it before acting on the role.
 
-## Interruption and recovery
+## Approvals
 
-Interrupt active native workers before stopping a run. Call `workflow_stop` with the reason. Do not abandon claimed jobs silently.
+Overlay stack manifests (stacks a project declares itself) run their gate commands only after a human approved the exact manifest. `stack_list` shows each manifest and its trust state, read-only. The bridge has no tool that records an approval, and you must not record one for the user. When `stack_list` shows an untrusted manifest, tell the user to run the `stack-trust` skill (`$stack-trust`), which shows the commands and asks. Then start the run again.
 
-Finish or explicitly stop active runs before updating/rebuilding the plugin; keep the original build available for recovery. A version update can remove its old cache directory. Never replay earlier mutating tasks as new work.
+## Browser steps
 
-After an MCP restart, call `workflow_resume` with the original workspace and run id. Completed results are replayed, while claimed jobs remain claimed. Reconnect to their original native workers. If those workers cannot be recovered, stop and report the uncertain partial work; do not repeat potentially mutating jobs automatically.
-
-## Stack discovery
-
-Use `stack_list` to inspect bundled manifests, project `.codex/stacks`, user `.codex/stacks`, and project `.codex/stack-addons`. Built-in manifests retain first-party trust. Custom commands require explicit human approval of the displayed commands and exact SHA-256 through `stack_approve`; a changed manifest loses trust. The bridge supplies authoritative discovery/trust fields to Detect. Workers cannot approve commands. Use the native `new-stack` and `stack-trust` skills for creation and review.
+Use the tools of the `playwright` MCP server (names start with `mcp__playwright__`). When the packet has a `browserGuide`, follow it. If the server is not available, report the browser check as not run; never report it as passed.

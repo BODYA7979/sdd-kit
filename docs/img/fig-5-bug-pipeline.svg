@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 800" font-family="'SF Mono', Menlo, Consolas, monospace" role="img" aria-label="The bug pipeline reproduces the failure, finds the root cause, writes a failing test, fixes it, runs the gates, reviews the fix and walks the original report, then you commit the fix.">
+<defs><pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#2a4a7a" stroke-width="1"/></pattern>
+<marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker></defs>
+<rect width="2000" height="800" fill="#0f2547"/><rect width="2000" height="800" fill="url(#g)"/>
+<text x="110" y="110" font-size="40" fill="#7fb2ff">FIG. 5 — BUG PIPELINE</text>
+<text x="110" y="220" font-size="90" fill="#e8f1ff">fix-bug</text><text x="110" y="285" font-size="34" fill="#7fb2ff">no spec: the pipeline is the plan; verdict FIXED, NOT-RESOLVED or NEEDS-INFO</text>
+<rect x="50" y="340" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="250" y="384" font-size="38" fill="#fff" text-anchor="middle">reproduce</text><text x="250" y="436" font-size="34" fill="#7fb2ff" text-anchor="middle">the failure</text>
+<path d="M450 400H550" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="550" y="340" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="750" y="384" font-size="38" fill="#fff" text-anchor="middle">root cause</text><text x="750" y="436" font-size="34" fill="#7fb2ff" text-anchor="middle">evidence</text>
+<path d="M950 400H1050" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="1050" y="340" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="1250" y="384" font-size="38" fill="#fff" text-anchor="middle">failing test</text><text x="1250" y="436" font-size="34" fill="#7fb2ff" text-anchor="middle">red first</text>
+<path d="M1450 400H1550" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="1550" y="340" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="1750" y="384" font-size="38" fill="#fff" text-anchor="middle">fix</text><text x="1750" y="436" font-size="34" fill="#7fb2ff" text-anchor="middle">minimal</text>
+<path d="M1750 460V560" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="1550" y="560" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="1750" y="604" font-size="38" fill="#fff" text-anchor="middle">gates</text><text x="1750" y="656" font-size="34" fill="#7fb2ff" text-anchor="middle">per repo</text>
+<path d="M1550 620H1450" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="1050" y="560" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="1250" y="604" font-size="38" fill="#fff" text-anchor="middle">review</text><text x="1250" y="656" font-size="34" fill="#7fb2ff" text-anchor="middle">fix diff</text>
+<path d="M1050 620H950" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="550" y="560" width="400" height="120" fill="none" stroke="#fff" stroke-width="3"/><text x="750" y="604" font-size="38" fill="#fff" text-anchor="middle">acceptance</text><text x="750" y="656" font-size="34" fill="#7fb2ff" text-anchor="middle">original report</text>
+<path d="M550 620H450" fill="none" stroke="#fff" stroke-width="3" marker-end="url(#a)"/>
+<rect x="50" y="560" width="400" height="120" fill="none" stroke="#ffb27f" stroke-width="3"/><text x="250" y="604" font-size="38" fill="#ffb27f" text-anchor="middle">you commit</text><text x="250" y="656" font-size="34" fill="#7fb2ff" text-anchor="middle">the fix</text>
+<text x="110" y="760" font-size="34" fill="#7fb2ff">regression test red, then green; guard tests for what must not change stay green</text>
+</svg>

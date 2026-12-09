@@ -7,6 +7,10 @@ paths:
   - "**/*.jsx"
   - "app/**"
   - "components/**"
+metadata:
+  last_verified: "2026-11-11"
+  next_review: "2027-02-11"
+  targets: "next 15.x; React 19"
 ---
 
 # Next.js 15 Development Patterns
@@ -35,6 +39,7 @@ Apply these patterns when building Next.js frontends with App Router.
 | Error boundaries and error handling | `references/error-handling.md` |
 | Next.js CI pipeline | `references/ci-pipeline.md` |
 | Next.js 16 (proxy.ts, ESLint CLI, Turbopack) | `references/nextjs-16.md` |
+| Exploring the codebase (where routes, handlers, data access and tests live) | `references/exploration-recipes.md` |
 
 ## Code Templates
 

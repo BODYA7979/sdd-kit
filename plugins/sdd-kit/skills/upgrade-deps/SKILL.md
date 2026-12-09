@@ -5,9 +5,9 @@ argument-hint: "--audit-only | --patch | --minor | --major=[package] | --backend
 allowed-tools: Read, Edit, Bash, Grep, Glob
 disable-model-invocation: true
 metadata:
-  mcp-tools: context7
-  version: 1.0
-  disallowed-tools: WebFetch
+  mcp-tools: "context7"
+  version: "1.0"
+  disallowed-tools: "WebFetch"
 ---
 
 # /upgrade-deps
@@ -33,6 +33,7 @@ Keep dependencies current and CVE-free without breaking the build. Upgrades in r
 
 # Scope to one side
 /upgrade-deps --patch --backend
+/upgrade-deps --minor --frontend
 ```
 
 ---

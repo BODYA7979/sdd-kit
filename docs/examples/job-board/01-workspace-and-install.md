@@ -1,28 +1,5 @@
 # 01 — Workspace and kit install
 
-## Codex setup for this chapter
-
-For Codex, use this path instead of the Claude plugin/file-copy steps below:
-
-1. Create only `~/work/hireboard`; leave `api/` and `web/` missing or empty until chapter 02.
-2. Keep a separate SDD Kit checkout containing Codex support, for example `~/tools/sdd-kit`. The original `v3.1.0` tag is the Claude baseline and does not include this adapter.
-3. From the **kit checkout**, install with Node 20+, the plugin-capable Codex CLI, bash and jq:
-
-```sh
-cd ~/tools/sdd-kit
-npm ci --ignore-scripts
-node cli/sdd-kit.mjs install --host codex --dry-run
-node cli/sdd-kit.mjs install --host codex
-```
-
-4. Open `~/work/hireboard` in a fresh Codex session. Review the exact hooks with `/hooks`, then run `$framework-doctor`. The native package includes the Laravel, Next.js and other first-party skill add-ons.
-5. Write a workspace `AGENTS.md` containing the product invariants, repo map, backend-first contract rules and instructions to read each repo's own `AGENTS.md`. Use the content of the workspace artifact as a reference; Claude's `@api/CLAUDE.md` import syntax is not a Codex loading instruction. Keep this shared `AGENTS.md` when reviewing Claude-generated workspace templates.
-6. Run `$product-brief` with the same Hireboard requirements and save `product-brief.md`. In chapter 02 use `$sdd` with HIRE-1.
-
-Do not run `install.sh --project`, add `.claude/settings.json`, or install selective Claude plugins for this Codex setup. See [the native install guide](../../hosts/codex.md) for Node selection, updates and recovery.
-
-**Reading the original walkthrough:** slash skill names below use Claude file-copy shorthand; Claude plugins add their package namespace. `Workflow(...)`, `/workflows`, `CLAUDE.md` imports and `.claude` settings describe that host. Use the concrete Codex path above. All simulated outputs remain labelled examples.
-
 **Date in the story:** 2026-10-19, morning. **Who:** Alex Rivera (developer). **Route:** none yet. This chapter is setup.
 
 In this chapter Alex creates the parent folder that will hold both Hireboard repos, installs
@@ -30,8 +7,8 @@ the kit without touching the repos (which don't exist yet), and writes the two f
 greenfield-build reads as its constitution in [chapter 02](02-greenfield-first-slice.md):
 the workspace `CLAUDE.md` and `product-brief.md`.
 
-Prerequisites (Claude Code, PHP 8.3 + Composer, Node 20+, jq) are listed in
-[00-overview.md](00-overview.md).
+Prerequisites (the kit's own, plus PHP 8.3 with Composer 2 and SQLite) are listed in
+[00-overview.md](00-overview.md#prerequisites).
 
 Finished files for this chapter:
 
@@ -39,8 +16,8 @@ Finished files for this chapter:
 - [`artifacts/workspace/product-brief.md`](artifacts/workspace/product-brief.md) becomes `~/work/hireboard/product-brief.md`
 
 Both artifacts show the **end-of-walkthrough** state. A few lines in them only become true
-later: the contract-sync check comes in chapter 11, ADR-0001 in chapter 03, and BR-44 in
-chapter 05. Those lines are called out below.
+later: the contract-sync script in chapter 02 (its CI check in chapter 11), ADR-0001 in
+chapter 03, and BR-44 in chapter 05. Those lines are called out below.
 
 ---
 
@@ -84,7 +61,7 @@ before the repos exist. In any Claude Code session:
 /plugin install sdd-kit@sdd-kit
 ```
 
-Since 3.0 the core is stack-neutral. Hireboard is Laravel plus Next.js, so also install the preset,
+The core is stack-neutral. Hireboard is Laravel plus Next.js, so also install the preset,
 which pulls in the Laravel, Next.js and devenv add-ons:
 
 ```
@@ -96,31 +73,44 @@ The plugin starts the `context7` and `playwright` MCP servers from its own `.mcp
 nothing is added to the repos.
 
 If you work from a local checkout of the kit (to test a branch, or because you will fork it
-for the team eval in chapter 11), skip the marketplace and load the directory for each session:
+for the team eval in chapter 11), skip the marketplace and load the plugin directories for each
+session. [INSTALLATION.md, "Plugin mode"](../../reference/installation.md#plugin-mode) passes
+`--plugin-dir` once per plugin directory, and the preset ships no components of its own, so pass
+the core and the three add-ons the preset depends on:
 
 ```bash
 git clone https://github.com/stasmarkov/sdd-kit.git ~/tools/sdd-kit
 cd ~/work/hireboard
 claude --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit \
-       --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit-laravel-nextjs
+       --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit-laravel \
+       --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit-nextjs \
+       --plugin-dir ~/tools/sdd-kit/plugins/sdd-kit-devenv
 ```
+
+The preset's own directory ships only a manifest, so adding
+`--plugin-dir ~/tools/sdd-kit/plugins/sdd-kit-laravel-nextjs` loads nothing these four don't.
 
 The rest of the walkthrough assumes the checkout lives at `~/tools/sdd-kit`,
 because Step 4 copies a template out of it. Clone it even if you install from the marketplace.
 
-> **Friction F5: plugin mode namespaces skills and installs no project context.**
-> Every skill gets the plugin prefix: `/sdd` becomes `/sdd-kit:sdd`, `/framework-doctor`
-> becomes `/sdd-kit:framework-doctor`, `/execute-task` becomes `/sdd-kit:execute-task`. The
-> chapters use bare names, so add the prefix in plugin mode. Workflows are still started by
-> name (`Workflow({ name: "greenfield-build", ... })`).
+> **Friction F5: plugin mode namespaces workflows and installs no project context.**
+> Skills keep their bare names in both modes: `/sdd`, `/framework-doctor` and `/execute-task`
+> work as typed, and `/sdd-kit:<name>` is needed only when another plugin's skill of the same
+> name shadows the kit's. `Workflow()` calls are different. In plugin mode a workflow is
+> registered as `sdd-kit:<name>` (`Workflow({ name: "sdd-kit:greenfield-build", ... })`), while a
+> file-copy install registers the bare name (`Workflow({ name: "greenfield-build", ... })`).
+> `/sdd` checks for `.claude/.framework-version` to pick the form and retries the other once on
+> "not found". The chapters show the plugin form.
 > Plugins also never create `CLAUDE.md`, `AGENTS.md` or `.claude/rules/`. You write the
 > workspace `CLAUDE.md` by hand in Step 4, and chapter 02 gives each repo its own context
 > files. See [INSTALLATION.md, "Project context is not installed"](../../reference/installation.md#project-context-is-not-installed).
 
 Two plugin-mode differences that matter later, from [docs/plugin-mode.md](../../reference/plugin-mode.md):
 the kit's guardrail hooks (dangerous-command blocking, the Conventional Commits check) run in
-both modes, but the permission allow/deny lists in the plugin's `settings.json` don't apply.
-Copy them into a project `.claude/settings.json` if your team wants them.
+both modes, but a plugin can't set permissions or `env`, so the kit ships no permission lists.
+If your team wants a deny list, copy the stack-neutral one from
+[CONFIGURE.md, "Permissions and sandboxing"](../../reference/configure.md#permissions-and-sandboxing)
+into a project `.claude/settings.json`.
 
 ---
 
@@ -140,12 +130,11 @@ cp ~/tools/sdd-kit/share/templates/multi-repo/CLAUDE.md CLAUDE.md   # Step 4 fir
 Simulated output (abridged):
 
 ```
-SDD Kit v3.1.0
-Target: /Users/alex/work/hireboard/.claude (project, full)
-  added:   ...  (skills, agents, workflows, scripts, templates, settings.json)
-  updated: 0
-  removed: 0
-Dry run: nothing written.
+SDD Kit v4.6.0
+
+Changes in /Users/alex/work/hireboard/.claude
+  added: …   updated: 0   removed: 0
+[INFO] Dry run: nothing written.
 ```
 
 Then install for real (`--full` is the default; `--minimal` is the spec-driven core only):
@@ -156,19 +145,30 @@ Then install for real (`--full` is the default; `--minimal` is the spec-driven c
 
 Besides `.claude/`, a project install merges hooks into `.claude/settings.json`, adds
 `context7` and `playwright` to `.mcp.json`, and creates `AGENTS.md` and `.claude/rules/` when they are missing.
-At the workspace root, repo-relative rules such as `app/Http/Controllers/**` do not
-apply to `api/` automatically. Keep the shared workspace `AGENTS.md` for the repository map
-and cross-repo rules, and put stack-specific gates and rules in the actual `api/` and `web/`
-repositories after scaffolding. Review any generated root rules and remove only redundant
-installer-owned files you do not use; do not delete a shared `AGENTS.md` used by Codex.
+At the workspace root those last two don't help: the rules' `paths:` globs (`app/Http/Controllers/**`,
+`tests/**`, ...) are relative to a repo root, and the gates live in each repo's `AGENTS.md`.
+Delete the root copies and keep the real ones in `api/` and `web/`:
 
-On an update, review the installer's diff for regenerated templates. Preserve existing
-workspace guidance and each repository's deliberate customizations.
+```bash
+rm AGENTS.md && rm -r .claude/rules
+```
+
+Re-running the installer at the root (the update path) creates them again, so repeat this
+cleanup after each update.
 
 After chapter 02, run the same installer once inside each repo, each with its own stack (`cd api && .../install.sh --project --stack=laravel`,
 then `cd ../web && .../install.sh --project --stack=nextjs`). That is the point where per-repo `AGENTS.md` and `.claude/rules/` are created. Never run it
 inside `api/` or `web/` before chapter 02 (F1). The flags (`--stack=`, `--with=`, `--user`, `--yes`) are
 documented in [INSTALLATION.md, file-copy mode](../../reference/installation.md#file-copy-mode).
+
+**Other hosts.** Hireboard's team could also use Codex or Cursor (both an unverified preview; see [hosts.md](../../reference/hosts.md)). The file-copy install is the same dry run, then the real run, with `--host`:
+
+```bash
+~/tools/sdd-kit/install.sh --host codex --project --stack=laravel,nextjs --dry-run
+~/tools/sdd-kit/install.sh --host cursor --project --stack=laravel,nextjs --dry-run
+```
+
+Drop `--dry-run` to install. Skills then start with `$` on Codex (`$sdd`) and `/` on Cursor (`/sdd`). Run each repo's installer after chapter 02, as above.
 
 ---
 
@@ -181,8 +181,8 @@ cd ~/work/hireboard
 cp ~/tools/sdd-kit/share/templates/multi-repo/CLAUDE.md CLAUDE.md
 ```
 
-The template is written for `be/` and `fe/`. Rename every occurrence to `api/` and `web/`,
-fill in the placeholders, and add two sections the template doesn't have: `## Product` and
+The template names the backend `be/` and each frontend `<repo>/`. Rename them to `api/` and
+`web/`, fill in the other placeholders, and add two sections the template doesn't have: `## Product` and
 `## Where outputs land`. The finished file is
 [`artifacts/workspace/CLAUDE.md`](artifacts/workspace/CLAUDE.md). The parts that matter:
 
@@ -195,10 +195,12 @@ resolving once chapter 02 creates `api/CLAUDE.md` and `web/CLAUDE.md`.
 ```
 
 **Product and invariants.** A pointer to the brief and the seven invariants, so every
-workflow's constitution phase sees them before deciding anything. Hireboard keeps a lighter
-setup than the kit's full Golden Triangle (business rules, architecture, workflow): from
-chapter 02 on, only the validated business rules live in `api/docs/context/`, and
-architecture sits in `api/docs/architecture.md`. There is no workflow document.
+workflow's constitution phase sees them before deciding anything. The kit's Golden Triangle is
+business rules, architecture and API contracts
+([golden-triangle.md](https://github.com/stasmarkov/sdd-kit/blob/v4.6.0/share/templates/context/golden-triangle.md)). Hireboard has all
+three from chapter 02 on, but not all at the default paths: the validated business rules in
+`api/docs/context/business-rules.md`, the contract in `api/docs/api/api-contracts.md`, and
+architecture in `api/docs/architecture.md` instead of `docs/context/architecture.md`.
 
 ```markdown
 ## Product
@@ -237,8 +239,10 @@ The routing table keeps the template's generic rows (DTO, route, validation, enu
 pointed at real paths and adds three Hireboard rows: a domain error code
 (`api/app/Exceptions/` → the server action that maps `ApiError.code`), a table or column
 (`api/docs/schemas/*.md` first, which is schema-first), and a business rule (ask Maya Chen first).
-The drift-check line names `web/scripts/contract-sync.mjs`; that script arrives in
-[chapter 11](11-running-it-as-a-team.md). Until then, the line is a promise.
+The drift-check line names `web/scripts/contract-sync.mjs`. greenfield-build's Scaffold phase
+copies that script into `web/` for split repos in [chapter 02](02-greenfield-first-slice.md),
+ship-feature runs it as a gate from chapter 04 on, and
+[chapter 11](11-running-it-as-a-team.md) adds it to CI.
 
 **Process and Environment.**
 
@@ -281,10 +285,14 @@ conventions belong in `api/CLAUDE.md` and `web/CLAUDE.md` (chapter 02).
 
 ## Step 5: Write `product-brief.md`
 
-greenfield-build's Constitution phase reads the project `CLAUDE.md` and any
-`docs/context/*.md`. Neither exists in a greenfield repo yet, so the brief reaches the
-workflow through the `## Product` pointer in the workspace `CLAUDE.md`. The `idea` argument in
-chapter 02 also ends with "Conventions from CLAUDE.md and product-brief.md".
+greenfield-build's Constitution phase reads the brief first: the file its `brief` argument
+names, which `/sdd` passes when it finds `product-brief.md` in the session folder or its parent
+(chapter 02), or else a `product-brief.md` it finds there itself. Then it reads the project
+`CLAUDE.md` and any `docs/context/*.md`. The `idea` argument in chapter 02 also ends with
+"Conventions from CLAUDE.md and product-brief.md".
+
+`/product-brief "<idea>"` would write this file for you, together with a dependency-ordered
+`backlog.md`. Alex writes it by hand here to show what each part is for.
 
 The finished brief is [`artifacts/workspace/product-brief.md`](artifacts/workspace/product-brief.md).
 It has seven parts:
@@ -320,8 +328,8 @@ in v1") isn't in Alex's first draft. It comes out of the HIRE-4 clarity gate in
 
 ## Step 6: Check the install and the loaded context
 
-Start Claude in the workspace (add `--plugin-dir ~/tools/sdd-kit/plugins/sdd-kit` if you use a
-local checkout):
+Start Claude in the workspace (add the `--plugin-dir` flags from Step 2 if you use a local
+checkout):
 
 ```bash
 cd ~/work/hireboard
@@ -329,18 +337,21 @@ claude
 ```
 
 Run the doctor. It's a manual skill (`disable-model-invocation: true`), so Claude won't run it
-for you. Type it:
+for you. Type it, in either mode:
 
 ```
-/sdd-kit:framework-doctor        # plugin mode
-/framework-doctor                # file-copy mode
+/framework-doctor
+/sdd-kit:framework-doctor        # plugin mode, only if another plugin's skill shadows the name
 ```
+
+Its "Invoke as" line, next to the mode, shows the names for your install.
 
 Simulated output, plugin mode (abridged):
 
 ```
-Framework Health Check (plugin, v3.1.0)
+Framework Health Check (plugin, v4.6.0)
 =======================================
+Invoke as: /<name> (plugin mode: /sdd-kit:<name> only when another skill shadows the name; workflow names need sdd-kit:<name>)
 [WARN] Golden Triangle: docs/context/ not found
 [SKIP] Manifest integrity: plugin mode
 [SKIP] Hooks wired and firing: plugin mode (hooks come from hooks/hooks.json)
@@ -377,7 +388,8 @@ creates. Run `/memory` again at the end of chapter 02: both imports must show up
 they don't, see the traps table in [docs/multi-repo.md](../../reference/multi-repo.md#configuration-traps).
 
 The brief isn't imported (no `@product-brief.md`). It is long and only matters when someone
-plans, so it is read on demand through the pointer. Keeping the always-loaded context small is
+plans, so it is read on demand: by greenfield-build through its `brief` argument, and by other
+sessions through the pointer. Keeping the always-loaded context small is
 the kit's first design rule.
 
 ---
@@ -398,7 +410,7 @@ For the general install and usage reference, see [INSTALLATION.md](../../referen
 ## What you have now
 
 - An empty `~/work/hireboard/` workspace with no git, and with the target folders `api/` and `web/` still absent, so the scaffolders and greenfield-build's Detect phase will accept them.
-- The kit active for sessions started there, as a plugin (`/sdd-kit:*`) or as a file-copy install at the root.
+- The kit active for sessions started there, as a plugin or as a file-copy install at the root.
 - A workspace `CLAUDE.md` that states the contract, the invariants INV-01..INV-07, the cross-repo routing, the process and where each kind of output lands.
 - A product brief with roles, scope, non-goals and draft business rules, ready to serve as greenfield-build's constitution.
 

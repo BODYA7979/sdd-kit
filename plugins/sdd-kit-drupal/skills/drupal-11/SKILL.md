@@ -1,16 +1,25 @@
 ---
 name: drupal-11
-description: Drupal 11 module development patterns. Use for entities, services, plugins, hooks, and backend architecture decisions.
+description: Drupal 10.3+ and 11 module development patterns. Use for entities, services, plugins, hooks, tests, and backend architecture decisions.
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 paths:
   - "**/*.module"
   - "web/modules/**"
+  - "docroot/modules/**"
+  - "**/themes/custom/**/*.twig"
+  - "**/themes/custom/**"
+  - "**/*.html.twig"
+  - "**/themes/custom/**/*.theme"
   - "**/*.php"
+metadata:
+  last_verified: "2026-11-21"
+  next_review: "2027-02-21"
+  targets: "drupal/core ^10.3 || ^11; drush 13; PHPUnit 9.6+"
 ---
 
-# Drupal 11 Development Patterns
+# Drupal 10.3+ and 11 Development Patterns
 
-Apply these patterns when building Drupal 11 modules and sites.
+Apply these patterns when building Drupal 10.3+ and 11 modules and sites.
 
 ## Quick Reference
 
@@ -19,14 +28,15 @@ Apply these patterns when building Drupal 11 modules and sites.
 | Module structure | `.info.yml` + `.module` + `.services.yml` + `.routing.yml` |
 | Content entities | `baseFieldDefinitions()` with PHP attributes |
 | Services & DI | `services.yml` + constructor injection |
-| Hooks | `hook_form_alter`, `hook_entity_presave`, prefer event subscribers |
+| Hooks | Procedural in `.module`; `#[Hook]` classes only for modules requiring `^11.1` |
 | Routing | `.routing.yml` + controller classes |
 | Forms | Extend `FormBase` or `ConfigFormBase` |
 | Config management | `config/install/` + `config/schema/` |
 | Plugins | PHP attributes (`#[Block]`, `#[FieldType]`) |
 | Render API | Render arrays with `#theme`, `#type` |
 | Caching | Cache tags, contexts, max-age |
-| Drush | `drush cr`, `drush cex`, `drush cim`, `drush updb` |
+| Tests | Unit, Kernel, Functional under `tests/src/`, `@group <module>` |
+| Drush | `drush cr`, `drush cex`, `drush cim`, `drush updb` (in DDEV: `ddev drush ...`) |
 
 ## When to Load References
 
@@ -38,6 +48,9 @@ Apply these patterns when building Drupal 11 modules and sites.
 | Working with Form API | `references/form-patterns.md` |
 | Theming and Twig templates | `references/theming-patterns.md` |
 | Building REST/JSON:API endpoints | `references/api-patterns.md` |
+| Writing tests | `references/testing-patterns.md` |
+| Exploring the codebase (where routes, handlers, data access and tests live) | `references/exploration-recipes.md` |
+| Gate commands, fix forms, dependency audit and security grep patterns | `references/quality-tools.md` |
 
 ## Code Templates
 
@@ -56,7 +69,7 @@ Use templates from `assets/templates/` for scaffolding:
 | `plugin-block.php.template` | Block plugin |
 | `event-subscriber.php.template` | Event subscriber |
 
-## Drupal 11 Module Structure
+## Module Structure
 
 ```
 modules/custom/my_module/
@@ -96,7 +109,7 @@ modules/custom/my_module/
 name: 'My Module'
 type: module
 description: 'Provides custom functionality.'
-core_version_requirement: ^11
+core_version_requirement: ^10.3 || ^11
 package: Custom
 dependencies:
   - drupal:node
@@ -228,21 +241,41 @@ Request → Routing → Controller → Service → EntityTypeManager → Databas
 
 ### 5. Hooks vs Event Subscribers
 
-Prefer event subscribers over hooks when possible:
+Which form a hook takes depends on the module's core floor:
+
+| Module supports | Hooks go in |
+|-----------------|-------------|
+| `^10.3 \|\| ^11` (default) | Procedural functions in `my_module.module` |
+| `^11.1` only | `#[Hook]` methods on classes in `src/Hook/` (autowired services) |
 
 ```php
-// Prefer: Event subscriber (OOP, testable)
-final class OrderEventSubscriber implements EventSubscriberInterface {
-  public static function getSubscribedEvents(): array {
-    return [EntityHookEvents::ENTITY_PRESAVE => 'onEntityPresave'];
-  }
-}
-
-// Legacy: Hook implementation (still needed for some integrations)
-function my_module_form_alter(&$form, FormStateInterface $form_state, $form_id) {
-  // Form alterations
+// my_module.module: works on 10.3 and 11
+/**
+ * Implements hook_entity_presave().
+ */
+function my_module_entity_presave(EntityInterface $entity): void {
+  \Drupal::service('my_module.order_service')->stamp($entity);
 }
 ```
+
+```php
+// src/Hook/OrderHooks.php: Drupal 11.1+ only
+final class OrderHooks {
+
+  public function __construct(
+    #[Autowire(service: 'my_module.order_service')]
+    private readonly OrderService $orderService,
+  ) {}
+
+  #[Hook('entity_presave')]
+  public function entityPresave(EntityInterface $entity): void {
+    $this->orderService->stamp($entity);
+  }
+
+}
+```
+
+Keep procedural hooks thin: delegate to a service so the logic is testable. Use event subscribers for real Symfony and core events (`KernelEvents`, `RoutingEvents`, `ConfigEvents`, migrate events). Core dispatches no entity save or delete events, so entity reactions stay hooks.
 
 ### 6. Caching
 
@@ -287,10 +320,72 @@ $nids = $query->execute();
 $nodes = \Drupal::entityTypeManager()->getStorage('node')->loadMultiple($nids);
 ```
 
+### 9. Testing
+
+Write the failing test first. Pick the cheapest type that exercises the behaviour:
+
+| Code under test | Base class | Folder |
+|-----------------|------------|--------|
+| Pure logic with mocked collaborators | `UnitTestCase` | `tests/src/Unit/` |
+| Services, entities, config, subscribers, plugins | `KernelTestBase` | `tests/src/Kernel/` |
+| Routes, controllers, forms, access | `BrowserTestBase` (`$defaultTheme = 'stark'`) | `tests/src/Functional/` |
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\my_module\Kernel;
+
+use Drupal\KernelTests\KernelTestBase;
+use Drupal\my_module\Service\OrderService;
+
+/**
+ * @group my_module
+ */
+final class OrderServiceTest extends KernelTestBase {
+
+  protected static $modules = ['system', 'user', 'node', 'my_module'];
+
+  public function testServiceIsRegistered(): void {
+    $this->assertInstanceOf(OrderService::class, $this->container->get('my_module.order_service'));
+  }
+
+}
+```
+
+Use the `@group` annotation: PHPUnit 9.6 on Drupal 10.3 ignores the `#[Group]` attribute. List every module the test needs in `$modules`. The add-on's test-first hook guards Controller, Form, Service(s), Access and EventSubscriber classes, blocking or warning according to `SDD_KIT_TEST_FIRST` when no test under the module's `tests/src` is named after the class or names it; Plugin and Entity classes only get a warning (`CLAUDE_SKIP_TEST_FIRST=1` bypasses it). `SDD_KIT_TEST_FIRST` sets the mode: `new` (default) denies new classes and edits in modules that already have `tests/src`, `strict` denies every guarded edit without a test, `warn` never denies. Base classes, environment variables and run commands: `references/testing-patterns.md`.
+
+## Gate setup
+
+The workflow gates run only when the project has what they need; a missing piece is reported as a skip, never a failure. A skip names only the requirements that are missing. Custom code lives in `<docroot>/modules/custom`, where `<docroot>` is `docroot` in `.ddev/config.yaml`, else `extra.drupal-scaffold.locations.web-root` in `composer.json`. The default PHPCS and PHPUnit gates have a `web/` and a `docroot/` variant, chosen by where Drupal core is (`web/core/lib/Drupal.php` or `docroot/core/lib/Drupal.php`), so a stray `web/modules/custom` folder does not switch off the `docroot/` gates; when `web` links to `docroot`, only the `web/` variant runs. Other web roots (`public_html`, `html`) get no default PHPCS or PHPUnit gate: add a `phpcs.xml.dist` and a `phpunit.xml.dist` at the repo root, so the project-ruleset and project-config gates run. In a DDEV project the gates run as `ddev exec <command>` and need the project running (`ddev start`). Inside DDEV, also run Composer and Drush as `ddev composer` and `ddev drush`, because the host may have no PHP (see the `ddev` skill).
+
+1. Allow the Composer plugins before the require, in `composer.json` under `config.allow-plugins`: `dealerdirect/phpcodesniffer-composer-installer` and `phpstan/extension-installer`.
+2. `composer require --dev drupal/core-dev` and `drush/drush` (in DDEV: `ddev composer require --dev ...`). This brings coder, PHPStan with phpstan-drupal, and PHPUnit. On a Drupal 10 site, pin core-dev to the installed core: `composer require --dev "drupal/core-dev:^<core major>.<minor>" -W` (for example `^10.5`).
+3. Add a `phpstan.neon` at the repo root. Do not set `drupal_root`; phpstan-drupal finds it.
+4. Optional: a root `phpunit.xml` for project-specific test settings.
+5. For Kernel and Functional tests, set the environment once and restart: `ddev config --web-environment-add="SIMPLETEST_DB=mysql://db:db@db/db,SIMPLETEST_BASE_URL=http://web"`, then `ddev restart`.
+
+| Gate | Skip text | Setup that clears it |
+|------|-----------|----------------------|
+| PHPCS | `skipped — <ruleset file> present` | Intended: the project ruleset gate runs instead |
+| PHPCS, PHPCS (docroot) | `not run (requires <missing entries>)`, from vendor/drupal/coder; vendor/squizlabs/php_codesniffer/CodeSniffer.conf; `<docroot>/modules/custom` | Steps 1 and 2 for the vendor entries. A missing `<docroot>/modules/custom` of the other layout is expected: that variant does not apply |
+| PHPCS (docroot) | `skipped — web/core/lib/Drupal.php present` | Intended: Drupal core is under `web/` (or `web` links to `docroot/`), so the `web/` variant runs |
+| PHPCS (project ruleset) | `not run (requires one of phpcs.xml, phpcs.xml.dist, .phpcs.xml, .phpcs.xml.dist; vendor/bin/phpcs)` | Add a ruleset file, or ignore: the default PHPCS gate covers the project |
+| PHPStan | `not run (requires one of phpstan.neon, phpstan.neon.dist, phpstan.dist.neon; vendor/bin/phpstan)` | Steps 2 and 3 |
+| Twig CS Fixer | `not run (requires one of .twig-cs-fixer.php, .twig-cs-fixer.dist.php; vendor/bin/twig-cs-fixer)` | `composer require --dev vincentlanglet/twig-cs-fixer` and a `.twig-cs-fixer.php` that registers `TwigTransTokenParser` and sets a finder limited to the custom modules and themes (see `references/quality-tools.md`) |
+| PHPUnit | `skipped — <config file> present` | Intended: the project config gate runs instead |
+| PHPUnit, PHPUnit (docroot) | `not run (requires <missing entries>)`, from vendor/bin/phpunit; `<docroot>/core/phpunit.xml.dist`; `<docroot>/modules/custom` | Step 2 for vendor/bin/phpunit. Missing paths of the other layout are expected: that variant does not apply |
+| PHPUnit (docroot) | `skipped — web/core/lib/Drupal.php present` | Intended: the `web/` variant runs |
+| PHPUnit (project config) | `not run (requires one of phpunit.xml, phpunit.xml.dist; vendor/bin/phpunit)` | Step 4, or ignore: the default PHPUnit gate covers the project |
+| any | `not run (ddev not running)` | `ddev start`, then re-run |
+
 ## Scaffolding
 
+In a DDEV project, prefix each command with `ddev`, for example `ddev drush generate module` or `ddev drush cr`.
+
 ```bash
-# Generate module boilerplate (requires drush + drupal/core-dev)
+# Generate module boilerplate (requires drush + drupal/core-dev; in DDEV: ddev drush generate ...)
 drush generate module
 drush generate controller
 drush generate service
@@ -298,13 +393,15 @@ drush generate plugin:block
 drush generate form:config
 drush generate entity:content
 
-# Common drush commands
+# Common drush commands (in DDEV: ddev drush cr, ddev drush cim -y, ...)
 drush cr              # Cache rebuild
-drush cex -y          # Config export
+drush cex -y          # Config export (scoped: see below)
 drush cim -y          # Config import
 drush updb -y         # Run update hooks
 drush en my_module    # Enable module
 drush pmu my_module   # Uninstall module
 ```
+
+Scoped export: run `drush cex -y`, then `git status --porcelain` on the sync and split config directories. `git restore` each changed or deleted tracked file the task did not touch, remove each unrelated new file by its exact path (never `git clean` on a directory), then run `drush config:status`. Keep an object when unsure and list it under "Manual steps for the developer". Use plain `cex -y`, never `--add` or `--commit`.
 
 ---

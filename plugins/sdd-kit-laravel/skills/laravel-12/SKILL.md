@@ -7,6 +7,10 @@ paths:
   - "app/**"
   - "routes/**"
   - "database/**"
+metadata:
+  last_verified: "2026-11-11"
+  next_review: "2027-02-11"
+  targets: "Laravel 12.x; PHP 8.3"
 ---
 
 # Laravel 12 Development Patterns
@@ -43,6 +47,7 @@ Apply these patterns when building Laravel API backends.
 | Dependabot for Composer and npm | `references/dependabot.md` |
 | Laravel CI pipeline | `references/ci-pipeline.md` |
 | Code examples for API design, schema design, schema-first and error handling skills | `references/api-design-examples.md`, `references/design-api-examples.md`, `references/design-schema-examples.md`, `references/schema-first-examples.md`, `references/error-handling-examples.md` |
+| Exploring the codebase (where routes, handlers, data access and tests live) | `references/exploration-recipes.md` |
 
 ## Code Templates
 

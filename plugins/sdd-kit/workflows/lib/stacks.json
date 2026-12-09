@@ -32,6 +32,12 @@
           "name": "Pest/PHPUnit",
           "command": "php artisan test",
           "kind": "test"
+        },
+        {
+          "name": "composer audit",
+          "command": "composer audit",
+          "kind": "security",
+          "requires": "composer.lock"
         }
       ],
       "debugPatterns": [
@@ -44,11 +50,95 @@
         "routes/",
         "database/"
       ],
+      "explore": [
+        {
+          "what": "Routes",
+          "where": "routes/api.php, routes/web.php"
+        },
+        {
+          "what": "Controllers",
+          "where": "app/Http/Controllers/**/*.php"
+        },
+        {
+          "what": "Requests and policies",
+          "where": "app/Http/Requests/, app/Policies/"
+        },
+        {
+          "what": "Services",
+          "where": "app/Services/**/*.php"
+        },
+        {
+          "what": "Data objects",
+          "where": "app/DTOs/, app/Data/"
+        },
+        {
+          "what": "Repositories",
+          "where": "app/Repositories/**/*.php"
+        },
+        {
+          "what": "Models and relations",
+          "where": "app/Models/*.php: hasMany, belongsTo, $casts"
+        },
+        {
+          "what": "Migrations",
+          "where": "database/migrations/*.php"
+        },
+        {
+          "what": "Events, jobs, listeners",
+          "where": "app/Events, app/Jobs, app/Listeners"
+        },
+        {
+          "what": "Pest tests",
+          "where": "tests/Feature/, tests/Unit/"
+        },
+        {
+          "what": "Factories",
+          "where": "database/factories/*.php"
+        }
+      ],
+      "docImpact": {
+        "endpoint": [
+          "(^|/)routes/",
+          "(^|/)openapi[^/]*\\.(ya?ml|json)$"
+        ],
+        "schema": [
+          "(^|/)database/migrations/",
+          "\\.sql$"
+        ]
+      },
+      "testIntegrity": {
+        "testPaths": [
+          "^tests/"
+        ],
+        "skipMarkers": [
+          "->skip(",
+          "->only(",
+          "->todo(",
+          "markTestSkipped(",
+          "markTestIncomplete("
+        ]
+      },
+      "security": {
+        "skills": [
+          "api-security",
+          "oauth2-passport"
+        ],
+        "riskPaths": [
+          "(^|/)app/(Policies|Http/(Middleware|Controllers))/",
+          "(^|/)routes/",
+          "(^|/)config/(auth|sanctum|cors|session)\\.php$",
+          "(^|/)composer\\.(json|lock)$"
+        ]
+      },
       "acceptance": "exercise the API routes over HTTP (curl / php artisan test)",
       "execWrapper": {
         "when": ".ddev/config.yaml",
         "command": "ddev exec",
-        "requiresRunning": "ddev describe"
+        "requiresRunning": {
+          "command": "ddev describe -j",
+          "jsonField": "raw.status",
+          "equals": "running"
+        }
       },
       "contractSync": {
         "routeListCommand": "php artisan route:list --json",
@@ -107,9 +197,13 @@
       "name": "drupal",
       "order": 20,
       "role": "backend",
-      "detect": "composer.json requiring drupal/core (often web/index.php)",
+      "devUrlHosts": [
+        "ddev.site"
+      ],
+      "detect": "composer.json requiring drupal/core (often web/index.php or docroot/index.php)",
       "agent": {
-        "name": "general-purpose"
+        "name": "drupal-backend-dev",
+        "plugin": "sdd-kit-drupal"
       },
       "conventions": [
         "module structure",
@@ -121,18 +215,128 @@
       "gates": [
         {
           "name": "PHPCS",
-          "command": "./vendor/bin/phpcs --standard=Drupal,DrupalPractice",
-          "kind": "lint"
+          "command": "./vendor/bin/phpcs --standard=Drupal,DrupalPractice --extensions=php,module,inc,install,test,profile,theme,info,yml web/modules/custom",
+          "kind": "lint",
+          "requires": [
+            "vendor/drupal/coder",
+            "vendor/squizlabs/php_codesniffer/CodeSniffer.conf",
+            "web/modules/custom"
+          ],
+          "unless": [
+            "phpcs.xml",
+            "phpcs.xml.dist",
+            ".phpcs.xml",
+            ".phpcs.xml.dist"
+          ]
+        },
+        {
+          "name": "PHPCS (docroot)",
+          "command": "./vendor/bin/phpcs --standard=Drupal,DrupalPractice --extensions=php,module,inc,install,test,profile,theme,info,yml docroot/modules/custom",
+          "kind": "lint",
+          "requires": [
+            "vendor/drupal/coder",
+            "vendor/squizlabs/php_codesniffer/CodeSniffer.conf",
+            "docroot/modules/custom"
+          ],
+          "unless": [
+            "phpcs.xml",
+            "phpcs.xml.dist",
+            ".phpcs.xml",
+            ".phpcs.xml.dist",
+            "web/core/lib/Drupal.php"
+          ]
+        },
+        {
+          "name": "PHPCS (project ruleset)",
+          "command": "./vendor/bin/phpcs",
+          "kind": "lint",
+          "requires": [
+            [
+              "phpcs.xml",
+              "phpcs.xml.dist",
+              ".phpcs.xml",
+              ".phpcs.xml.dist"
+            ],
+            "vendor/bin/phpcs"
+          ]
         },
         {
           "name": "PHPStan",
-          "command": "./vendor/bin/phpstan analyse",
-          "kind": "types"
+          "command": "./vendor/bin/phpstan analyse --no-progress",
+          "kind": "types",
+          "requires": [
+            [
+              "phpstan.neon",
+              "phpstan.neon.dist",
+              "phpstan.dist.neon"
+            ],
+            "vendor/bin/phpstan"
+          ]
+        },
+        {
+          "name": "Twig CS Fixer",
+          "command": "./vendor/bin/twig-cs-fixer lint --no-cache",
+          "kind": "lint",
+          "requires": [
+            [
+              ".twig-cs-fixer.php",
+              ".twig-cs-fixer.dist.php"
+            ],
+            "vendor/bin/twig-cs-fixer"
+          ]
         },
         {
           "name": "PHPUnit",
-          "command": "./vendor/bin/phpunit",
-          "kind": "test"
+          "command": "./vendor/bin/phpunit -c web/core --fail-on-empty-test-suite web/modules/custom",
+          "kind": "test",
+          "requires": [
+            "vendor/bin/phpunit",
+            "web/core/phpunit.xml.dist",
+            "web/modules/custom"
+          ],
+          "unless": [
+            "phpunit.xml",
+            "phpunit.xml.dist"
+          ]
+        },
+        {
+          "name": "PHPUnit (docroot)",
+          "command": "./vendor/bin/phpunit -c docroot/core --fail-on-empty-test-suite docroot/modules/custom",
+          "kind": "test",
+          "requires": [
+            "vendor/bin/phpunit",
+            "docroot/core/phpunit.xml.dist",
+            "docroot/modules/custom"
+          ],
+          "unless": [
+            "phpunit.xml",
+            "phpunit.xml.dist",
+            "web/core/lib/Drupal.php"
+          ]
+        },
+        {
+          "name": "PHPUnit (project config)",
+          "command": "./vendor/bin/phpunit --fail-on-empty-test-suite",
+          "kind": "test",
+          "requires": [
+            [
+              "phpunit.xml",
+              "phpunit.xml.dist"
+            ],
+            "vendor/bin/phpunit"
+          ]
+        },
+        {
+          "name": "composer audit",
+          "command": "composer audit",
+          "kind": "security",
+          "requires": "composer.lock"
+        }
+      ],
+      "audit": [
+        {
+          "name": "composer audit",
+          "command": "composer audit --locked --format=json"
         }
       ],
       "debugPatterns": [
@@ -144,9 +348,103 @@
       "sourceDirs": [
         "web/modules/custom/",
         "web/themes/custom/",
+        "docroot/modules/custom/",
+        "docroot/themes/custom/",
         "modules/"
       ],
+      "explore": [
+        {
+          "what": "Routes",
+          "where": "**/*.routing.yml"
+        },
+        {
+          "what": "Controllers",
+          "where": "**/src/Controller/**/*.php"
+        },
+        {
+          "what": "Forms and validation",
+          "where": "**/src/Form/**/*.php"
+        },
+        {
+          "what": "Services",
+          "where": "**/*.services.yml, **/src/**/*.php"
+        },
+        {
+          "what": "Hooks",
+          "where": "**/*.module, **/*.install, **/src/Hook/**/*.php"
+        },
+        {
+          "what": "Permissions and access",
+          "where": "**/*.permissions.yml, **/src/Access/**/*.php"
+        },
+        {
+          "what": "Configuration",
+          "where": "**/config/schema/*.yml, config/sync/*.yml"
+        },
+        {
+          "what": "Entities",
+          "where": "**/src/Entity/**/*.php"
+        },
+        {
+          "what": "Plugins",
+          "where": "**/src/Plugin/**/*.php"
+        },
+        {
+          "what": "Views",
+          "where": "config/sync/views.view.*.yml"
+        },
+        {
+          "what": "Blocks",
+          "where": "config/sync/block.block.*.yml"
+        },
+        {
+          "what": "Event subscribers",
+          "where": "**/src/EventSubscriber/**/*.php"
+        },
+        {
+          "what": "Kernel and functional tests",
+          "where": "**/tests/src/Kernel/, **/tests/src/Functional/"
+        }
+      ],
+      "testIntegrity": {
+        "testPaths": [
+          "(^|/)tests/"
+        ],
+        "skipMarkers": [
+          "markTestSkipped(",
+          "markTestIncomplete("
+        ]
+      },
+      "security": {
+        "skills": [
+          "api-security",
+          "drupal-11"
+        ],
+        "riskPaths": [
+          "\\.(routing|permissions)\\.yml$",
+          "(^|/)src/(Access|Controller|Form)/",
+          "(^|/)composer\\.(json|lock)$",
+          "(^|/)settings(\\.[a-z]+)?\\.php$"
+        ]
+      },
       "acceptance": "exercise the routes/controllers over HTTP",
+      "execWrapper": {
+        "when": ".ddev/config.yaml",
+        "command": "ddev exec",
+        "requiresRunning": {
+          "command": "ddev describe -j",
+          "jsonField": "raw.status",
+          "equals": "running",
+          "devUrlFields": [
+            "raw.primary_url",
+            "raw.urls"
+          ]
+        },
+        "workdir": {
+          "flag": "--dir",
+          "root": "/var/www/html"
+        }
+      },
       "skills": {
         "conventions": [
           "drupal-11"
@@ -154,8 +452,32 @@
       },
       "markers": [
         "core/lib/Drupal.php",
-        "web/core/lib/Drupal.php"
-      ]
+        "web/core/lib/Drupal.php",
+        "docroot/core/lib/Drupal.php"
+      ],
+      "packages": {
+        "composer": [
+          "drupal/core",
+          "drupal/core-recommended"
+        ]
+      },
+      "migrations": {
+        "status": "./vendor/bin/drush updatedb:status",
+        "run": "./vendor/bin/drush updatedb -y"
+      },
+      "docImpact": {
+        "endpoint": [
+          "\\.routing\\.yml$"
+        ],
+        "schema": [
+          "\\.install$",
+          "(^|/)config/schema/"
+        ],
+        "config": [
+          "(^|/)config/(sync|install|optional)/",
+          "\\.settings\\.php$"
+        ]
+      }
     },
     "nextjs": {
       "name": "nextjs",
@@ -218,6 +540,20 @@
             "playwright.config.*"
           ],
           "skipWhenScaffolded": true
+        },
+        {
+          "name": "package audit",
+          "command": "<pm-audit>",
+          "kind": "security",
+          "requires": [
+            [
+              "package-lock.json",
+              "pnpm-lock.yaml",
+              "yarn.lock",
+              "bun.lockb",
+              "bun.lock"
+            ]
+          ]
         }
       ],
       "debugPatterns": [
@@ -230,6 +566,89 @@
         "components/",
         "lib/"
       ],
+      "explore": [
+        {
+          "what": "Routes and pages",
+          "where": "app/**/page.tsx, app/**/layout.tsx"
+        },
+        {
+          "what": "Route handlers",
+          "where": "app/**/route.ts"
+        },
+        {
+          "what": "Server Actions",
+          "where": "grep 'use server'"
+        },
+        {
+          "what": "Client components",
+          "where": "components/**/*.tsx, grep 'use client'"
+        },
+        {
+          "what": "API client",
+          "where": "lib/api*.ts, services/**/*.ts"
+        },
+        {
+          "what": "Auth and middleware",
+          "where": "middleware.ts, auth.ts, lib/auth*"
+        },
+        {
+          "what": "Types shared with the API",
+          "where": "types/**/*.ts, lib/**/types.ts"
+        },
+        {
+          "what": "Vitest tests",
+          "where": "**/*.test.ts, **/*.test.tsx"
+        },
+        {
+          "what": "Playwright tests",
+          "where": "e2e/**/*.spec.ts, tests/e2e/**"
+        }
+      ],
+      "docImpact": {
+        "endpoint": [
+          "(^|/)app/(.*/)?route\\.[jt]sx?$",
+          "(^|/)pages/api/",
+          "(^|/)openapi[^/]*\\.(ya?ml|json)$"
+        ],
+        "schema": [
+          "(^|/)prisma/",
+          "(^|/)migrations?/",
+          "\\.sql$"
+        ],
+        "config": [
+          "(^|/)next\\.config\\.[cm]?[jt]s$"
+        ]
+      },
+      "testIntegrity": {
+        "testPaths": [
+          "\\.(test|spec)\\.[jt]sx?$",
+          "(^|/)__tests__/",
+          "(^|/)e2e/"
+        ],
+        "skipMarkers": [
+          ".skip(",
+          ".only(",
+          "xit(",
+          "xdescribe(",
+          "fit(",
+          "fdescribe(",
+          "test.todo("
+        ]
+      },
+      "security": {
+        "skills": [
+          "api-security",
+          "nextjs-auth"
+        ],
+        "riskPaths": [
+          "(^|/)middleware\\.[jt]s$",
+          "(^|/)(app|pages)/api/",
+          "(^|/)route\\.[jt]s$",
+          "(^|/)next\\.config\\.[jt]s$",
+          "(^|/)package(-lock)?\\.json$",
+          "(^|/)(pnpm-lock\\.yaml|yarn\\.lock)$"
+        ]
+      },
       "devUrl": "http://localhost:3000",
       "visual": "playwright-mcp",
       "acceptance": "start the dev server and drive the user journey with the Playwright MCP browser tools",
@@ -248,7 +667,8 @@
             "yarn.lock"
           ],
           "run": "yarn",
-          "exec": "yarn"
+          "exec": "yarn",
+          "audit": "yarn npm audit"
         },
         {
           "name": "bun",
@@ -315,7 +735,7 @@
         "next.config.*"
       ],
       "notes": "`next build` and `next dev` share .next/ in Next.js 15, so a build gate can break the dev server that later phases browse; buildGateGuard tells the gate agent to check it.\nNext.js 16 (the lowest major satisfying the package.json `next` range): proxy.ts replaces middleware.ts, `next lint` is removed so the lint script must call the ESLint CLI and no gate calls `next lint`, Turbopack is the `next build` default, Node 20.9+. See the nextjs-15 skill, references/nextjs-16.md.",
-      "buildGateGuard": "Build gate and the dev server: `next build` writes the same .next/ directory a running `next dev` serves from, and later phases browse {devUrl}. Before the build, note whether {devUrl} responds (curl -s -o /dev/null -w '%{http_code}'). If next.config reads distDir from an environment variable, point the build at a separate directory (e.g. .next-gate) and delete it afterwards. Otherwise, after the build, curl {devUrl} again; if it responded before and does not now, restart the dev server in the background with the repo's dev script, wait until it responds, and say so in the Build gate's details.",
+      "buildGateGuard": "Build gate and the dev server: `next build` writes the same .next/ directory a running `next dev` serves from, and later phases browse {devUrl}. Before the build, note whether {devUrl} responds (curl -s -o /dev/null -w '%{http_code}' '{devUrl}', with the URL in single quotes). If next.config reads distDir from an environment variable, point the build at a separate directory (e.g. .next-gate) and delete it afterwards. Otherwise, after the build, run curl -s -o /dev/null '{devUrl}' again; if it responded before and does not now, restart the dev server in the background with the repo's dev script, wait until it responds, and say so in the Build gate's details.",
       "contractSync": {
         "consumer": true
       }
@@ -359,6 +779,46 @@
         "composables/",
         "server/"
       ],
+      "docImpact": {
+        "endpoint": [
+          "(^|/)server/(api|routes)/",
+          "(^|/)openapi[^/]*\\.(ya?ml|json)$"
+        ],
+        "schema": [
+          "(^|/)migrations?/",
+          "\\.sql$"
+        ]
+      },
+      "testIntegrity": {
+        "testPaths": [
+          "\\.(test|spec)\\.[jt]sx?$",
+          "(^|/)__tests__/",
+          "(^|/)e2e/"
+        ],
+        "skipMarkers": [
+          ".skip(",
+          ".only(",
+          "xit(",
+          "xdescribe(",
+          "fit(",
+          "fdescribe(",
+          "test.todo("
+        ]
+      },
+      "security": {
+        "skills": [
+          "api-security",
+          "nextjs-auth"
+        ],
+        "riskPaths": [
+          "(^|/)middleware\\.[jt]s$",
+          "(^|/)(app|pages)/api/",
+          "(^|/)route\\.[jt]s$",
+          "(^|/)next\\.config\\.[jt]s$",
+          "(^|/)package(-lock)?\\.json$",
+          "(^|/)(pnpm-lock\\.yaml|yarn\\.lock)$"
+        ]
+      },
       "devUrl": "http://localhost:3000",
       "visual": "playwright-mcp",
       "acceptance": "start the dev server and drive the user journey with the Playwright MCP browser tools",
@@ -377,7 +837,8 @@
             "yarn.lock"
           ],
           "run": "yarn",
-          "exec": "yarn"
+          "exec": "yarn",
+          "audit": "yarn npm audit"
         },
         {
           "name": "bun",
@@ -446,6 +907,28 @@
       "sourceDirs": [
         "Sources/"
       ],
+      "testIntegrity": {
+        "testPaths": [
+          "Tests?/"
+        ],
+        "skipMarkers": [
+          "XCTSkip(",
+          "XCTSkipIf(",
+          "XCTSkipUnless("
+        ]
+      },
+      "security": {
+        "skills": [
+          "api-security"
+        ],
+        "riskPaths": [
+          "\\.entitlements$",
+          "(^|/)Info\\.plist$",
+          "(^|/)Keychain",
+          "(^|/)Podfile(\\.lock)?$",
+          "(^|/)Package\\.resolved$"
+        ]
+      },
       "visual": "simulator",
       "acceptance": "boot a simulator (xcrun simctl boot), install & launch the app, assert via a UI test or an xcrun simctl screenshot",
       "markers": [
@@ -483,5 +966,355 @@
       "sdd-kit-nextjs",
       "sdd-kit-devenv"
     ]
+  },
+  "packageFiles": {
+    "composer": {
+      "file": "composer.json",
+      "keys": [
+        "require",
+        "require-dev"
+      ]
+    },
+    "npm": {
+      "file": "package.json",
+      "keys": [
+        "dependencies",
+        "devDependencies"
+      ]
+    }
+  },
+  "trustStores": {
+    "claude": ".claude/sdd-kit/trusted-stacks.json",
+    "codex": ".codex/sdd-kit/trusted-stacks.json",
+    "cursor": ".cursor/sdd-kit/trusted-stacks.json"
+  },
+  "hosts": {
+    "claude": {
+      "instructionFile": "CLAUDE.md",
+      "configDir": ".claude",
+      "configDirEnv": "CLAUDE_CONFIG_DIR",
+      "stacksDir": ".claude/stacks",
+      "stackAddonsDir": ".claude/stack-addons",
+      "rulesDir": ".claude/rules",
+      "rulesFormat": "md",
+      "skillsDir": ".claude/skills",
+      "agentsDir": ".claude/agents",
+      "agentsFormat": "md",
+      "trustStoreDir": "<OS home>/.claude/sdd-kit",
+      "pluginRootVar": "CLAUDE_PLUGIN_ROOT",
+      "projectDirVar": "CLAUDE_PROJECT_DIR",
+      "skillDirToken": "CLAUDE_SKILL_DIR",
+      "invocationPrefix": "/",
+      "agentNamespace": "sdd-kit:",
+      "browserToolPrefix": [
+        "mcp__playwright__",
+        "mcp__plugin_sdd-kit_playwright__"
+      ],
+      "browserGuide": null,
+      "tokens": {},
+      "hookEvents": {
+        "SessionStart": "SessionStart",
+        "SessionEnd": "SessionEnd",
+        "UserPromptSubmit": "UserPromptSubmit",
+        "PreToolUse": "PreToolUse",
+        "PostToolUse": "PostToolUse",
+        "PreCompact": "PreCompact",
+        "Stop": "Stop",
+        "SubagentStop": "SubagentStop",
+        "Notification": "Notification"
+      },
+      "hookTools": {
+        "Bash": "Bash",
+        "Write": "Write",
+        "Edit": "Edit"
+      },
+      "guardHooks": []
+    },
+    "codex": {
+      "instructionFile": "AGENTS.md",
+      "configDir": ".codex",
+      "configDirEnv": "CODEX_HOME",
+      "stacksDir": ".codex/stacks",
+      "stackAddonsDir": ".codex/stack-addons",
+      "rulesDir": null,
+      "rulesFormat": null,
+      "skillsDir": ".agents/skills",
+      "agentsDir": ".codex/agents",
+      "agentsFormat": "toml",
+      "trustStoreDir": "<OS home>/.codex/sdd-kit",
+      "pluginRootVar": "PLUGIN_ROOT",
+      "projectDirVar": null,
+      "skillDirToken": null,
+      "invocationPrefix": "$",
+      "agentNamespace": "",
+      "browserToolPrefix": [
+        "mcp__playwright__"
+      ],
+      "browserGuide": "BROWSER: when this step needs a browser (web UI, navigation, visual or end-to-end checks), drive it with the tools of the playwright MCP server (tool names start with mcp__playwright__): navigate, snapshot, click, type, fill form, wait, screenshot, console messages and network requests. Assert against the accessibility snapshot, use screenshots only as evidence, and check console errors and failed network requests on every page you visit. If the playwright server is unavailable, report the browser check as not run, never claim it passed. API-only checks use HTTP (curl) instead of a browser.",
+      "tokens": {
+        "${CLAUDE_CONFIG_DIR:-~/.claude}": "${CODEX_HOME:-~/.codex}",
+        "${CLAUDE_SKILL_DIR}/": "",
+        "${CLAUDE_PROJECT_DIR}": "$(git rev-parse --show-toplevel)",
+        "$CLAUDE_PROJECT_DIR": "$(git rev-parse --show-toplevel)",
+        "CLAUDE_CONFIG_DIR": "CODEX_HOME",
+        "trust-store.mjs check": "trust-store.mjs --host codex check",
+        "trust-store.mjs --list-untrusted": "trust-store.mjs --host codex --list-untrusted",
+        ".claude/sdd-kit/": ".codex/sdd-kit/",
+        ".claude/stack-addons/": ".codex/stack-addons/",
+        ".claude/stacks/": ".codex/stacks/",
+        ".claude/skills/": ".agents/skills/",
+        ".claude/agents/": ".codex/agents/",
+        ".claude/scripts/": ".codex/sdd-kit/scripts/",
+        ".claude/workflows/": ".codex/sdd-kit/workflows/",
+        ".claude/templates/": ".codex/sdd-kit/templates/",
+        ".claude/rules/": ".codex/sdd-kit/rules/",
+        ".claude/": ".codex/",
+        ".claude": ".codex",
+        "CLAUDE.md": "AGENTS.md",
+        "/sdd-kit:": "$",
+        "sdd-kit:": "",
+        "mcp__plugin_sdd-kit_playwright__": "mcp__playwright__"
+      },
+      "hookEvents": {
+        "SessionStart": "SessionStart",
+        "SessionEnd": "SessionEnd",
+        "UserPromptSubmit": "UserPromptSubmit",
+        "PreToolUse": "PreToolUse",
+        "PostToolUse": "PostToolUse",
+        "PreCompact": "PreCompact",
+        "Stop": "Stop",
+        "SubagentStop": null,
+        "Notification": null
+      },
+      "hookTools": {
+        "Bash": "Bash",
+        "Write": "apply_patch",
+        "Edit": "apply_patch"
+      },
+      "guardHooks": [
+        {
+          "event": "PreToolUse",
+          "matcher": "apply_patch",
+          "script": "block-dangerous.sh"
+        }
+      ]
+    },
+    "cursor": {
+      "instructionFile": "AGENTS.md",
+      "configDir": ".cursor",
+      "configDirEnv": null,
+      "stacksDir": ".cursor/stacks",
+      "stackAddonsDir": ".cursor/stack-addons",
+      "rulesDir": ".cursor/rules",
+      "rulesFormat": "mdc",
+      "skillsDir": ".cursor/skills",
+      "agentsDir": ".cursor/agents",
+      "agentsFormat": "md",
+      "trustStoreDir": "<OS home>/.cursor/sdd-kit",
+      "pluginRootVar": "CURSOR_PLUGIN_ROOT",
+      "projectDirVar": "CURSOR_PROJECT_DIR",
+      "skillDirToken": null,
+      "invocationPrefix": "/",
+      "agentNamespace": "",
+      "browserToolPrefix": [
+        "mcp__playwright__"
+      ],
+      "browserGuide": "BROWSER: when this step needs a browser (web UI, navigation, visual or end-to-end checks), drive it with the tools of the playwright MCP server (tool names start with mcp__playwright__): navigate, snapshot, click, type, fill form, wait, screenshot, console messages and network requests. Assert against the accessibility snapshot, use screenshots only as evidence, and check console errors and failed network requests on every page you visit. If the playwright server is unavailable, report the browser check as not run, never claim it passed. API-only checks use HTTP (curl) instead of a browser.",
+      "tokens": {
+        "${CLAUDE_CONFIG_DIR:-~/.claude}": "~/.cursor",
+        "${CLAUDE_SKILL_DIR}/": "",
+        "`echo \"$CLAUDE_CONFIG_DIR\"`, ": "",
+        "never `$HOME` or `CLAUDE_CONFIG_DIR`, which": "never `$HOME`, which",
+        "run `echo \"$CLAUDE_CONFIG_DIR\"`; a path in the output is `<config>`. Otherwise run `echo \"$HOME\"` and use that path plus `/.claude`.": "run `echo \"$HOME\"` and use that path plus `/.cursor`.",
+        "the path `echo \"$CLAUDE_CONFIG_DIR\"` prints, else the path `echo \"$HOME\"` prints plus `/.claude`": "the path `echo \"$HOME\"` prints plus `/.cursor`",
+        "trust-store.mjs check": "trust-store.mjs --host cursor check",
+        "trust-store.mjs --list-untrusted": "trust-store.mjs --host cursor --list-untrusted",
+        ".claude/sdd-kit/": ".cursor/sdd-kit/",
+        ".claude/stack-addons/": ".cursor/stack-addons/",
+        ".claude/stacks/": ".cursor/stacks/",
+        ".claude/skills/": ".cursor/skills/",
+        ".claude/agents/": ".cursor/agents/",
+        ".claude/scripts/": ".cursor/sdd-kit/scripts/",
+        ".claude/workflows/": ".cursor/sdd-kit/workflows/",
+        ".claude/templates/": ".cursor/sdd-kit/templates/",
+        "applies only to its `paths:` globs": "applies only to its `globs:`",
+        "`paths:` frontmatter": "`globs:` frontmatter",
+        "`paths:` cover": "`globs:` cover",
+        "`paths:` globs cover": "`globs:` cover",
+        ".claude/rules/": ".cursor/rules/",
+        ".claude/": ".cursor/",
+        ".claude": ".cursor",
+        "CLAUDE.md": "AGENTS.md",
+        "/sdd-kit:": "/",
+        "sdd-kit:": "",
+        "mcp__plugin_sdd-kit_playwright__": "mcp__playwright__"
+      },
+      "hookEvents": {
+        "SessionStart": "sessionStart",
+        "SessionEnd": "sessionEnd",
+        "UserPromptSubmit": "beforeSubmitPrompt",
+        "PreToolUse": "preToolUse",
+        "PostToolUse": null,
+        "PreCompact": null,
+        "Stop": "stop",
+        "SubagentStop": null,
+        "Notification": null,
+        "PreToolUse:Bash": "beforeShellExecution",
+        "PostToolUse:Write": "afterFileEdit"
+      },
+      "hookTools": {
+        "Bash": "Shell",
+        "Write": "Write",
+        "Edit": "Write"
+      },
+      "guardHooks": [
+        {
+          "event": "preToolUse",
+          "matcher": "Write",
+          "script": "block-dangerous.sh"
+        }
+      ]
+    }
+  },
+  "hooks": {
+    "core": [
+      {
+        "event": "SessionStart",
+        "script": "session-start.sh"
+      },
+      {
+        "event": "SessionStart",
+        "script": "stack-hint.sh"
+      },
+      {
+        "event": "SessionStart",
+        "matcher": "compact",
+        "script": "post-compact-context.sh"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "script": "block-dangerous.sh"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "script": "check-commit-msg.sh"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "script": "token-budget.sh"
+      },
+      {
+        "event": "UserPromptSubmit",
+        "script": "prompt-preflight.sh"
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Write|Edit",
+        "script": "scan-secrets.sh"
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Write|Edit",
+        "script": "gate-guard.sh",
+        "timeout": 10
+      },
+      {
+        "event": "PostToolUse",
+        "matcher": "Bash|WebFetch|mcp__.*",
+        "script": "scan-injection.sh",
+        "timeout": 5,
+        "async": true
+      },
+      {
+        "event": "SessionEnd",
+        "script": "session-end.sh",
+        "timeout": 15,
+        "async": true
+      },
+      {
+        "event": "Notification",
+        "script": "notify.sh"
+      },
+      {
+        "event": "Stop",
+        "script": "lesson-nudge.sh",
+        "timeout": 15
+      },
+      {
+        "event": "PreCompact",
+        "script": "pre-compact-save.sh"
+      }
+    ],
+    "addons": {
+      "drupal": {
+        "markers": [
+          "core/lib/Drupal.php",
+          "web/core/lib/Drupal.php",
+          "docroot/core/lib/Drupal.php"
+        ],
+        "packages": {
+          "composer": [
+            "drupal/core",
+            "drupal/core-recommended"
+          ]
+        },
+        "hooks": [
+          {
+            "event": "PreToolUse",
+            "matcher": "Write|Edit",
+            "script": "drupal-test-first.sh"
+          },
+          {
+            "event": "PostToolUse",
+            "matcher": "Write|Edit",
+            "script": "drupal-lint.sh",
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      },
+      "laravel": {
+        "markers": [
+          "artisan"
+        ],
+        "hooks": [
+          {
+            "event": "PreToolUse",
+            "matcher": "Write|Edit",
+            "script": "laravel-test-first.sh"
+          },
+          {
+            "event": "PostToolUse",
+            "matcher": "Write|Edit",
+            "script": "laravel-lint.sh",
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      },
+      "nextjs": {
+        "markers": [
+          "next.config.*",
+          "nuxt.config.*"
+        ],
+        "hooks": [
+          {
+            "event": "PreToolUse",
+            "matcher": "Write|Edit",
+            "script": "nextjs-test-first.sh"
+          },
+          {
+            "event": "PostToolUse",
+            "matcher": "Write|Edit",
+            "script": "nextjs-lint.sh",
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      }
+    }
   }
 }

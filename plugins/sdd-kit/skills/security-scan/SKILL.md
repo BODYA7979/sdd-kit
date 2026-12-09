@@ -1,10 +1,10 @@
 ---
 name: security-scan
-description: Run security checks — dependency vulnerability audits (the manifest's audit commands), code scans for SQL injection, XSS, CSRF gaps, hardcoded secrets, auth bypasses, and server-side handlers that skip authorization, plus an OWASP Top 10 checklist — and report findings by severity with fixes. --dependencies is the kit's one read-only dependency audit (advisories plus outdated and unused packages) that /progress --health, /changelog --release and /upgrade-deps --audit-only rely on. Use when preparing a release, after adding dependencies or auth-related code, or for a periodic security review. Upgrading packages is /upgrade-deps.
+description: Use for a security check before a release or after new dependencies or auth code. Audits dependencies, scans for injection, XSS, secrets and missing authorization.
 argument-hint: "--full | --quick | --dependencies | --code | --owasp"
 allowed-tools: Bash, Read, Grep, Glob
 metadata:
-  version: 2.2
+  version: "2.2"
   subagents: "security-auditor"
 ---
 
@@ -37,7 +37,7 @@ In a polyrepo project, run each repo's checks in that repo and report per repo. 
 
 ### Audit (Vulnerabilities)
 
-Run each entry of the stack manifest's `audit` list (`{name, command}`) in its repo, with the package manager the lockfile names (the `verification-gates` rule). With no manifest (`stack manifest not found`), run the audit command the repo's package manager offers and say so. An audit tool that is not installed is reported as not run, never as "none found".
+Run each entry of the stack manifest's `audit` list (`{name, command}`) in its repo, with the package manager the lockfile names (the `verification-gates` rule). Get the repo's gate plan with the plan step of the `verification-gates` skill (`launch.cjs plan --repo <repo> --key <key>`) and start each `audit` command with the plan's `wrapper.prefix` when the plan has one. When the plan reports its gates `not run (<wrapper> not running)`, report each audit with that same line and run none. With no manifest (`stack manifest not found`), run the audit command the repo's package manager offers and say so. An audit tool that is not installed is reported as not run, never as "none found".
 
 ### Outdated and unused packages (`--dependencies`)
 
@@ -139,6 +139,8 @@ Priority Actions:
 ```
 
 With `--dependencies`, add the outdated and unused tables after the severity summary. To act on them, the user runs `/upgrade-deps`.
+
+For a deeper, coverage-led audit with verified findings, see the security-audit workflow and the comparison in USAGE-EXAMPLES section 10 (`/sdd` routes there).
 
 **Source Verification**: Follow the `source-verification` skill.
 

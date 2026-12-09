@@ -4,12 +4,12 @@ description: Execute an approved spec's tasks one at a time with TDD, verificati
 argument-hint: "--spec=<folder | number | ticket key | timestamp id> | --continue | --task=[number] | --auto-continue | --verify-only"
 allowed-tools: Agent, Read, Write, Edit, Bash, Grep, Glob, AskUserQuestion
 metadata:
-  mcp-tools: context7
-  version: 2.1
-  subagents: "test-writer, laravel-backend-dev, nextjs-frontend-dev, code-quality"
-  checkpoint_enabled: true
-  last_verified: "2026-10-19"
-  next_review: "2027-01-19"
+  mcp-tools: "context7"
+  version: "2.2"
+  subagents: "test-writer, code-quality, each repo's stack specialist (agent.name from the stack manifest)"
+  checkpoint_enabled: "true"
+  last_verified: "2026-11-11"
+  next_review: "2027-02-11"
 ---
 
 # Execute Task Command
@@ -40,9 +40,6 @@ Execute spec tasks one at a time with verification gates between each task. Main
 
 # Verify without executing
 /execute-task --spec=spec-PROJ-123-refund-guard --verify-only
-
-# List all specs and progress
-/execute-task --list
 ```
 
 ---
@@ -67,7 +64,10 @@ Load State → Find Next Task → Load Context → Execute (TDD) → Verify → 
   "total_tasks": 8,
   "completed_tasks": [1, 2],
   "last_updated": "2025-01-15T14:30:00Z",
-  "resume_hint": "Completed PaymentIntentService, next is controller implementation"
+  "resume_hint": "Completed PaymentIntentService, next is controller implementation",
+  "repos": [
+    { "path": ".", "key": "<stack key>", "role": "backend", "specialist": "<agent.name or none>" }
+  ]
 }
 ```
 
@@ -98,23 +98,29 @@ Also read `type` from the frontmatter: `refactor` changes Step 5 (characterizati
 
 ### Step 3: Parse tasks.md
 
-Check the gates first: run `node ${CLAUDE_SKILL_DIR}/../write-spec/scripts/spec-lint.mjs --gates <spec-folder>`. A gate is a task whose title after `N. ` starts with `Gate:`; only the owner checks it, and the first unchecked gate blocks every task after it. If the command still shows the literal `${CLAUDE_SKILL_DIR}`, never run it (no Bash command may hold a variable in braces); run the first copy that exists instead: `.claude/skills/write-spec/scripts/spec-lint.mjs` (project install), then `<config>/skills/write-spec/scripts/spec-lint.mjs` with the user config directory written out (`--user` install).
+Check the gates first: run `node ${CLAUDE_SKILL_DIR}/../write-spec/scripts/spec-lint.mjs --gates <spec-folder>`. A gate is a task whose title after `N. ` starts with `Gate:`; only the owner checks it, and the first unchecked gate blocks every task after it. A task whose title starts with `Manual:` is a manual step: it never blocks and is never built here. If the command still shows the literal `${CLAUDE_SKILL_DIR}`, never run it (no Bash command may hold a variable in braces); run the first copy that exists instead: `.claude/skills/write-spec/scripts/spec-lint.mjs` (project install), then `<config>/skills/write-spec/scripts/spec-lint.mjs` with the user config directory written out (`--user` install).
 
 Trust only this output, one line each:
-- `build: <N>. <title>` for each unchecked task before the first unchecked gate,
+- `build: <N>. <title>` for each unchecked code task and `manual: <N>. <title>` for each unchecked Manual task before the first unchecked gate, in file order,
 - then `awaiting owner: <gate title>` and exit 3, or `gates: clear` and exit 0.
 
-The next task is the first `build:` line, never a gate; exit 0 with no `build:` line means no task remains. `--task=N`, `--continue` and `--auto-continue` select only from the `build:` lines too: when task N (or the task in the session state) is not one of them, refuse it and report `not buildable: task <N>`, adding `awaiting owner: <gate title>` when it is the gate or a task after it. On exit 3 with no `build:` line, stop before any task and report `awaiting owner: <gate title>`; with `--auto-continue`, stop after the last `build:` task the same way. Fail closed: when no copy exists, the exit code is anything other than 0 or 3, or the output has any other line, stop and report `gate check unavailable: <reason>` without building a task. Never check a gate yourself.
+Skip every `manual:` task: do not build or check it, and point the user to the spec's `manual-test.md` for those ids (the owner checks them once the steps pass). `--task=N` on a Manual task is refused with `not buildable: task <N> (Manual: see manual-test.md)`.
 
-### Step 4: Detect Task Type & Load Context
+The next task is the first `build:` line, never a gate; exit 0 with no `build:` line means no code task remains (open `manual:` tasks stay for the owner). `--task=N`, `--continue` and `--auto-continue` select only from the `build:` lines too: when task N (or the task in the session state) is not one of them, refuse it and report `not buildable: task <N>`, adding `awaiting owner: <gate title>` when it is the gate or a task after it. On exit 3 with no `build:` line, stop before any task and report `awaiting owner: <gate title>`; with `--auto-continue`, stop after the last `build:` task the same way. Fail closed: when no copy exists, the exit code is anything other than 0 or 3, or the output has any other line, stop and report `gate check unavailable: <reason>` without building a task. Never check a gate yourself.
+
+### Step 4: Resolve Repos & Load Context
+
+**Repos and stacks.** Take the repos the task touches from the spec's tasks and boundaries; when they name none, use the "Repos and stack keys" rule of the `verification-gates` skill. Resolve each repo's stack entry once with that skill's recipe, including its trust and `extends` rules, and record `repos: [{path, key, role, specialist}]` in the session state (`role` from the entry's `role`, `specialist` from its `agent.name`, or `none`). On `--continue`, reuse the recorded `repos` unless the task touches a repo that is not in it; a state file without `repos` is resolved again.
+
+**Context.** Classify the task to pick what to load:
 
 | Task Type | Keywords | Context to Load |
 |-----------|----------|-----------------|
 | database | migration, schema, table | Schema docs |
-| api | controller, endpoint, route | Controller patterns |
-| service | service, business logic | Service patterns |
+| api | endpoint, route, handler | Endpoint patterns from the stack's conventions skill |
+| service | service, business logic | Service patterns from the stack's conventions skill |
 | test | test, testing | Test patterns |
-| frontend | component, page, hook | Frontend patterns |
+| frontend | component, page, view | UI patterns from the stack's conventions skill |
 
 Load only relevant context to minimize token usage.
 
@@ -128,10 +134,9 @@ Load only relevant context to minimize token usage.
 - **Characterization task** (task 1, covering MNC ids): write tests that pin today's behavior, run them against the unchanged code, and require them to **pass**. A characterization test that fails has found that the code does not do what the MNC item says: stop and ask whether the spec or the code is right. Never change production code in this task.
 - **Restructuring tasks**: no RED step. Move code with the characterization tests green before, during, and after; never edit them. A task with a structural AC (e.g. "`OrderService` has no pricing logic") may add an architecture test for it, which fails first as usual.
 
-Invoke appropriate subagent based on task type:
-- `test-writer` for test-first phases (the stack's unit and e2e test tools from the manifest)
-- `laravel-backend-dev` for service/controller/database tasks
-- `nextjs-frontend-dev` for page/component/Server Action tasks
+`test-writer` writes the RED tests with the manifest's unit and e2e tools.
+
+For GREEN, delegate each touched repo to the agent its stack entry names in `agent.name`: try the bare name first, then, on Claude Code, `<agent.plugin>:<agent.name>` when `agent.plugin` is set. Only a first-party entry, a trusted overlay, or an extending overlay resolved by the `verification-gates` rule supplies the name. Key `other`, the name `general-purpose`, and a non-extending overlay that is rejected, untrusted or unchecked have no specialist. When there is no specialist or the name does not resolve, build in this session and say once `specialist <name> not available; building in this session`. A task that spans several repos is delegated per repo, one call each, in ascending `order` of their entries (so a backend role goes before a frontend one).
 
 ### Step 6: Verification Gates
 
@@ -155,7 +160,7 @@ Save verification report to `.ai/verification/<spec-folder>/task-{n}-{timestamp}
 ### Step 8: Continue or Pause
 
 ```
-No remaining tasks → every Traceability row verified? gates green? → set status: done (and the backlog slice to shipped, below) → "ALL TASKS COMPLETE" → Next: /deep-review --spec=<spec-folder>, then /open-pr --spec=<spec-folder>
+No remaining tasks → every Traceability row verified? gates green? any `manual:` task still open? → list those ids and the manual-test.md steps, and leave status as is; otherwise set status: done (and the backlog slice to shipped, below) → "ALL TASKS COMPLETE" → Next: /deep-review --spec=<spec-folder>, then /open-pr --spec=<spec-folder>
 --auto-continue    → Execute next task; stop on the first failed gate
 Default            → Pause, show next task info
 ```
@@ -193,8 +198,7 @@ Ready to continue? [Yes] [Show task details] [Start over]
 | Task Type | Subagent | Purpose |
 |-----------|----------|---------|
 | Tests | test-writer | Write failing tests (RED phase); characterization tests that pass on today's code for `type: refactor` |
-| Backend | laravel-backend-dev | Implement code (GREEN phase) |
-| Frontend | nextjs-frontend-dev | Implement pages, components, Server Actions (GREEN phase) |
+| Implementation | each repo's stack specialist (agent.name) | GREEN phase, one call per repo |
 | Verification | code-quality | Run every applicable gate, tests included, and report per gate |
 
 Use subagents when tasks can run in parallel or require isolated context. For simple single-file tasks, work directly.

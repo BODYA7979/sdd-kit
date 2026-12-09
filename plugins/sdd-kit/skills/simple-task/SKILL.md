@@ -1,13 +1,13 @@
 ---
 name: simple-task
-description: Execute a small-to-medium task (bug fix, small feature, refactor, safe symbol rename, or research-only question) in a single context window — investigate, clarify if ambiguous, implement test-first, run the verification gates, and leave a resumable task log. Use when the change touches roughly three files or fewer (the same XS threshold as /sdd and write-spec) and needs no formal spec; escalates to /write-spec when complexity thresholds are exceeded.
-argument-hint: "[task-description] | --continue=TASK-ID | --research-only | --rename | --no-tests | --force"
+description: Execute a small-to-medium task (bug fix, small feature, refactor, safe rename, or research-only question) in one context window - investigate, clarify if ambiguous, implement test-first, run the verification gates, leave a resumable task log. Use when the change touches about three files or fewer and needs no formal spec; escalates to /write-spec when it grows.
+argument-hint: "[task-description] | --continue=TASK-ID | --research-only | --rename | --force"
 allowed-tools: Agent, Read, Write, Edit, Bash, Grep, Glob, AskUserQuestion, WebFetch, WebSearch
 metadata:
-  mcp-tools: context7
-  version: 2.0
-  subagents: "code-explorer, laravel-backend-dev, nextjs-frontend-dev, test-writer, code-quality"
-  checkpoint_enabled: true
+  mcp-tools: "context7"
+  version: "2.1"
+  subagents: "code-explorer, test-writer, code-quality, the repo's stack specialist (agent.name)"
+  checkpoint_enabled: "true"
 ---
 
 # /simple-task
@@ -209,8 +209,7 @@ Reads `.ai/tasks/TASK-0043-*.md`, shows status and context, continues from last 
 | Phase | Subagent | When |
 |-------|----------|------|
 | Investigate | code-explorer | Broad codebase search needed |
-| Implement | laravel-backend-dev | Backend implementation |
-| Implement | nextjs-frontend-dev | Frontend implementation |
+| Implement | the repo's stack specialist: `agent.name` from its stack entry (the `verification-gates` recipe, including its trust and `extends` rules), tried bare and then, on Claude Code, as `<agent.plugin>:<agent.name>` | No specialist resolves: work directly and say once `specialist <name> not available; building in this session` |
 | Implement | test-writer | TDD test creation |
 | Verify | code-quality | Verification gates |
 
